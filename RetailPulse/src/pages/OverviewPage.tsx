@@ -1,247 +1,396 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useDashboard } from '../context/DashboardContext';
-import { StatsCard } from '../components/common/StatsCard';
-import { IntegrationGaugeCard } from '../components/dashboard/IntegrationGaugeCard';
-import { AccentActionCard } from '../components/dashboard/AccentActionCard';
-import { PerformanceChartCard } from '../components/dashboard/PerformanceChartCard';
-import { PipelineTasksCard } from '../components/dashboard/PipelineTasksCard';
-import { LiveCustomerScoreCard } from '../components/dashboard/LiveCustomerScoreCard';
-import { StorefrontCourseCards } from '../components/dashboard/StorefrontCourseCards';
-import { IntelligenceNotesCard } from '../components/dashboard/IntelligenceNotesCard';
-import { RegionalDemographicsCard } from '../components/dashboard/RegionalDemographicsCard';
-import { DealsScheduleCard } from '../components/dashboard/DealsScheduleCard';
-import { DataPipelineVisual } from '../components/layout/DataPipelineVisual';
-import { LiveActivityFeed } from '../components/layout/LiveActivityFeed';
-import { 
-  ShoppingBag, 
-  Users, 
-  DollarSign, 
-  Search,
-  Layers
+import { unifiedDataStore } from '../services/dataStore';
+import {
+  DollarSign,
+  ShoppingCart,
+  TrendingUp,
+  Package,
+  ArrowUpRight,
+  ShoppingBag,
+  Cpu
 } from 'lucide-react';
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer
+} from 'recharts';
 
 export const OverviewPage: React.FC = () => {
   const { 
-    stylePreset, 
-    searchQuery, 
-    setSearchQuery, 
-    currentInsights,
-    liveEvents,
-    setActiveTab
+    selectedSource, 
+    selectSource, 
+    setActiveTab, 
+    lastUpdatedText,
+    theme 
   } = useDashboard();
 
-  const isFluenta = stylePreset === 'fluenta';
+  const [dateRange, setDateRange] = useState<'7d' | '30d' | 'all'>('30d');
+
+  const metrics = unifiedDataStore.getSummaryMetrics(selectedSource, dateRange);
+
+  const isDark = theme === 'dark';
 
   return (
-    <div className="space-y-6 sm:space-y-8 animate-fadeIn">
-
-      {/* ============================================================== */}
-      {/* 1. TOP HEADER / KPI BAR (Matching Reference Image 2 & Image 1) */}
-      {/* ============================================================== */}
-      {!isFluenta ? (
-        /* Ember Style: Wide Search Input + 3 Inline KPI Badges */
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4 pt-1">
-          
-          {/* Left: Search pill input */}
-          <div className="relative flex-1 max-w-md">
-            <input
-              type="text"
-              placeholder="Search something..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-5 pr-12 py-3 rounded-full text-sm bg-white dark:bg-white/5 border border-neutral-200/80 dark:border-white/10 text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 shadow-xs focus:outline-none focus:ring-1 focus:ring-neutral-900 dark:focus:ring-white transition-all"
-            />
-            <button className="absolute right-2 top-2 w-8 h-8 rounded-full bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200 dark:hover:bg-white/20 flex items-center justify-center text-neutral-600 dark:text-neutral-300 transition-transform hover:scale-105 cursor-pointer">
-              <Search size={14} />
-            </button>
-          </div>
-
-          {/* Right: Inline KPI Stat Badges matching Image 2 */}
-          <div className="flex flex-wrap items-center gap-6 sm:gap-8 justify-start lg:justify-end">
-            
-            {/* KPI 1: Total Revenue / Project Deal */}
-            <div 
-              onClick={() => setActiveTab('profitability')}
-              className="flex items-baseline gap-2 cursor-pointer group"
-            >
-              <div>
-                <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
-                  Total Project Deal
-                </p>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-xl sm:text-2xl font-black text-neutral-900 dark:text-white font-heading group-hover:text-amber-500 transition-colors">
-                    1,354
-                  </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400">
-                    +18%
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* KPI 2: Total Clients */}
-            <div 
-              onClick={() => setActiveTab('segmentation')}
-              className="flex items-baseline gap-2 cursor-pointer group"
-            >
-              <div>
-                <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
-                  Total Clients
-                </p>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-xl sm:text-2xl font-black text-neutral-900 dark:text-white font-heading group-hover:text-amber-500 transition-colors">
-                    578
-                  </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-400">
-                    -5%
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* KPI 3: Total Quotes / Orders */}
-            <div 
-              onClick={() => setActiveTab('extraction')}
-              className="flex items-baseline gap-2 cursor-pointer group"
-            >
-              <div>
-                <p className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
-                  Total Quotes
-                </p>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <span className="text-xl sm:text-2xl font-black text-neutral-900 dark:text-white font-heading group-hover:text-amber-500 transition-colors">
-                    909
-                  </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400">
-                    +12%
-                  </span>
-                </div>
-              </div>
-            </div>
-
-          </div>
-
+    <div className="space-y-6 sm:space-y-8 animate-fadeIn pb-12">
+      
+      {/* 1. Header Toolbar: Scope, Filters, and Freshness Indicator */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-black text-neutral-950 dark:text-white font-heading tracking-tight">
+            Business Performance Overview
+          </h1>
+          <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+            Consolidated intelligence from ShopPulse and TechMart.
+          </p>
         </div>
-      ) : (
-        /* Fluenta Style: Large Title + Subtext */
-        <div className="flex items-baseline justify-between pt-1">
+
+        {/* Filters and Connection Badge */}
+        <div className="flex flex-wrap items-center gap-3">
+          
+          {/* Store Scope Filter */}
+          <div className="flex items-center rounded-full bg-neutral-100 dark:bg-white/5 p-0.5 border border-neutral-200/60 dark:border-white/10 text-xs">
+            {(['ALL SOURCES', 'ShopPulse', 'TechMart'] as const).map((store) => (
+              <button
+                key={store}
+                onClick={() => selectSource(store)}
+                className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer ${
+                  selectedSource === store
+                    ? 'bg-white dark:bg-white/15 text-neutral-900 dark:text-white shadow-2xs font-bold'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                }`}
+              >
+                {store === 'ALL SOURCES' ? 'All Stores' : store}
+              </button>
+            ))}
+          </div>
+
+          {/* Date Range Selector */}
+          <div className="flex items-center rounded-full bg-neutral-100 dark:bg-white/5 p-0.5 border border-neutral-200/60 dark:border-white/10 text-xs">
+            {(['7d', '30d', 'all'] as const).map((range) => (
+              <button
+                key={range}
+                onClick={() => setDateRange(range)}
+                className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer uppercase ${
+                  dateRange === range
+                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-black shadow-2xs font-bold'
+                    : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                }`}
+              >
+                {range === '7d' ? '7 Days' : range === '30d' ? '30 Days' : 'All Time'}
+              </button>
+            ))}
+          </div>
+
+          {/* Connection Freshness Pill linking to Settings */}
+          <button
+            onClick={() => setActiveTab('settings')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white dark:bg-neutral-900 border border-neutral-200/80 dark:border-white/15 text-[11px] font-semibold text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-all cursor-pointer shadow-2xs"
+            title="Inspect Pipeline Connection"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Synced: {lastUpdatedText}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 2. Core Four Factual KPI Metric Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+        
+        {/* Metric 1: Total Revenue */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200/80 dark:border-white/10 flex flex-col justify-between shadow-xs">
           <div>
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-neutral-950 dark:text-white tracking-tight font-heading">
-              Dashboard
-            </h1>
-            <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-              Multi-store canonical intelligence, real-time telemetry, & demand forecasting
+            <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400 mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider">Total Revenue</span>
+              <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <DollarSign className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-neutral-950 dark:text-white font-heading">
+              ₹{metrics.totalRevenue.toLocaleString('en-IN')}
+            </div>
+          </div>
+          <p className="text-[11px] text-neutral-400 mt-2">
+            Net collected from completed orders
+          </p>
+        </div>
+
+        {/* Metric 2: Total Orders */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200/80 dark:border-white/10 flex flex-col justify-between shadow-xs">
+          <div>
+            <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400 mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider">Total Orders</span>
+              <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+                <ShoppingCart className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-neutral-950 dark:text-white font-heading">
+              {metrics.totalOrders.toLocaleString('en-IN')}
+            </div>
+          </div>
+          <p className="text-[11px] text-neutral-400 mt-2">
+            Unique verified checkout checkouts
+          </p>
+        </div>
+
+        {/* Metric 3: Average Order Value (AOV) */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200/80 dark:border-white/10 flex flex-col justify-between shadow-xs">
+          <div>
+            <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400 mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider">Average Order Value</span>
+              <div className="w-8 h-8 rounded-xl bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+                <TrendingUp className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-neutral-950 dark:text-white font-heading">
+              ₹{metrics.averageOrderValue.toLocaleString('en-IN')}
+            </div>
+          </div>
+          <p className="text-[11px] text-neutral-400 mt-2">
+            Revenue divided by order count
+          </p>
+        </div>
+
+        {/* Metric 4: Total Units Sold */}
+        <div className="p-5 sm:p-6 rounded-3xl bg-neutral-50 dark:bg-neutral-900 border border-neutral-200/80 dark:border-white/10 flex flex-col justify-between shadow-xs">
+          <div>
+            <div className="flex items-center justify-between text-neutral-500 dark:text-neutral-400 mb-2">
+              <span className="text-xs font-bold uppercase tracking-wider">Total Units Sold</span>
+              <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <Package className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-2xl sm:text-3xl font-black text-neutral-950 dark:text-white font-heading">
+              {metrics.totalUnitsSold.toLocaleString('en-IN')}
+            </div>
+          </div>
+          <p className="text-[11px] text-neutral-400 mt-2">
+            Items dispatched across catalog
+          </p>
+        </div>
+
+      </div>
+
+      {/* 3. Main Sales Trend Chart */}
+      <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-neutral-900/60 border border-neutral-200/80 dark:border-white/10 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-neutral-950 dark:text-white font-heading">
+              Sales Revenue Trend
+            </h2>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              Daily revenue progression across {dateRange === '7d' ? 'the last 7 days' : dateRange === '30d' ? 'the last 30 days' : 'all recorded time'}.
             </p>
           </div>
-          <div className="hidden sm:flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#E0D8FF] dark:bg-[#34275E] text-[#4C1D95] dark:text-[#E9D5FF]">
-              Fluenta Serene Grid
+          <div className="flex items-center gap-4 text-xs font-semibold">
+            <span className="flex items-center gap-1.5 text-neutral-700 dark:text-neutral-300">
+              <span className="w-3 h-3 rounded-full bg-indigo-500" />
+              Combined Revenue
             </span>
           </div>
         </div>
-      )}
 
-      {/* ============================================================== */}
-      {/* 2. STATS CARDS ROW (Matching Code Snippet from image)          */}
-      {/* ============================================================== */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatsCard
-          title="Total Net Revenue"
-          value={currentInsights.totalRevenue || '₹255,889'}
-          change={18}
-          icon={DollarSign}
-          subtitle="vs previous cycle"
-          onClick={() => setActiveTab('profitability')}
-        />
-        <StatsCard
-          title="Gross Orders / Tx"
-          value={currentInsights.totalOrdersOrTx || '1,354'}
-          change={12}
-          icon={ShoppingBag}
-          subtitle="ShopPulse & TechMart"
-          onClick={() => setActiveTab('extraction')}
-        />
-        <StatsCard
-          title="Active Customers"
-          value="578"
-          change={-5}
-          isPositive={false}
-          icon={Users}
-          subtitle="Unique client sessions"
-          onClick={() => setActiveTab('segmentation')}
-        />
-        <StatsCard
-          title="Live Telemetry Ingestion"
-          value={liveEvents.length > 0 ? `${1240 + liveEvents.length}` : '1,240'}
-          change={24}
-          icon={Layers}
-          subtitle="Canonical events synced"
-          onClick={() => setActiveTab('live-stream')}
-        />
+        <div className="h-72 w-full pt-2">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart data={metrics.salesTrend} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#6366F1" stopOpacity={0.4} />
+                  <stop offset="95%" stopColor="#6366F1" stopOpacity={0.0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#262626' : '#E5E7EB'} />
+              <XAxis 
+                dataKey="label" 
+                stroke={isDark ? '#A3A3A3' : '#737373'} 
+                fontSize={11} 
+                tickLine={false} 
+              />
+              <YAxis 
+                stroke={isDark ? '#A3A3A3' : '#737373'} 
+                fontSize={11} 
+                tickLine={false} 
+                tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`} 
+              />
+              <Tooltip 
+                content={({ active, payload, label }) => {
+                  if (active && payload && payload.length) {
+                    const data = payload[0].payload;
+                    return (
+                      <div className="p-3 rounded-2xl bg-neutral-900 text-white dark:bg-white dark:text-neutral-900 shadow-xl text-xs border border-white/10 space-y-1">
+                        <div className="font-bold text-[11px] opacity-75">{label}</div>
+                        <div className="text-sm font-black text-indigo-400 dark:text-indigo-600">
+                          Total: ₹{data.totalRevenue.toLocaleString('en-IN')}
+                        </div>
+                        <div className="text-[11px] opacity-80">Orders: {data.totalOrders} • Units: {data.totalUnits}</div>
+                      </div>
+                    );
+                  }
+                  return null;
+                }}
+              />
+              <Area 
+                type="monotone" 
+                dataKey="totalRevenue" 
+                stroke="#6366F1" 
+                strokeWidth={2.5} 
+                fillOpacity={1} 
+                fill="url(#revenueGrad)" 
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
       </div>
 
-      {/* ============================================================== */}
-      {/* 3. BENTO GRID LAYOUT                                          */}
-      {/* ============================================================== */}
-      {isFluenta ? (
-        /* ================= FLUENTA BENTO GRID (Image 1) ================ */
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          
-          {/* Left Column (Span 1): Course/Storefront Selection with 3 Pastel Cards */}
-          <div className="lg:col-span-1 space-y-6">
-            <StorefrontCourseCards />
+      {/* 4. Two-Column Grid: ShopPulse vs TechMart Comparison & Top Products */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        {/* ShopPulse vs TechMart Comparison */}
+        <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-neutral-900/60 border border-neutral-200/80 dark:border-white/10 shadow-xs space-y-5">
+          <div>
+            <h2 className="text-base sm:text-lg font-bold text-neutral-950 dark:text-white font-heading">
+              ShopPulse vs TechMart Comparison
+            </h2>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              Cross-store revenue share, order frequency, and average order value.
+            </p>
           </div>
 
-          {/* Right Column (Span 2): Performance Chart + Tasks & Friends Score */}
-          <div className="lg:col-span-2 space-y-6">
+          {/* Visual Share Bar */}
+          <div>
+            <div className="flex justify-between text-xs font-bold mb-2">
+              <span className="text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
+                <ShoppingBag size={14} /> ShopPulse ({metrics.storeComparison.shoppulse.share}%)
+              </span>
+              <span className="text-sky-600 dark:text-sky-400 flex items-center gap-1.5">
+                TechMart ({metrics.storeComparison.techmart.share}%) <Cpu size={14} />
+              </span>
+            </div>
+            <div className="w-full h-3 rounded-full bg-neutral-100 dark:bg-neutral-800 overflow-hidden flex">
+              <div 
+                className="bg-purple-600 transition-all duration-500" 
+                style={{ width: `${metrics.storeComparison.shoppulse.share}%` }} 
+              />
+              <div 
+                className="bg-sky-500 transition-all duration-500" 
+                style={{ width: `${metrics.storeComparison.techmart.share}%` }} 
+              />
+            </div>
+          </div>
+
+          {/* Side by Side Comparative Breakdown Cards */}
+          <div className="grid grid-cols-2 gap-4 pt-2">
             
-            {/* Top: Performance Chart with smooth area curves */}
-            <PerformanceChartCard />
+            {/* ShopPulse Column */}
+            <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-200/60 dark:border-purple-800/40 space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-lg bg-purple-100 dark:bg-purple-900 flex items-center justify-center text-purple-600 dark:text-purple-300">
+                  <ShoppingBag size={12} />
+                </div>
+                <span className="font-bold text-xs text-purple-900 dark:text-purple-200">ShopPulse</span>
+              </div>
+              <div className="text-lg font-black text-purple-950 dark:text-white">
+                ₹{metrics.storeComparison.shoppulse.revenue.toLocaleString('en-IN')}
+              </div>
+              <div className="text-[11px] text-purple-800/80 dark:text-purple-300/80 space-y-0.5">
+                <div>Orders: <strong>{metrics.storeComparison.shoppulse.orders}</strong></div>
+                <div>AOV: <strong>₹{metrics.storeComparison.shoppulse.aov.toLocaleString('en-IN')}</strong></div>
+                <div>Units: <strong>{metrics.storeComparison.shoppulse.units}</strong></div>
+              </div>
+            </div>
 
-            {/* Bottom: Homework Tasks + Friends Score Leaderboard */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <PipelineTasksCard />
-              <LiveCustomerScoreCard />
+            {/* TechMart Column */}
+            <div className="p-4 rounded-2xl bg-sky-50/60 dark:bg-sky-950/30 border border-sky-200/60 dark:border-sky-800/40 space-y-2">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-lg bg-sky-100 dark:bg-sky-900 flex items-center justify-center text-sky-600 dark:text-sky-300">
+                  <Cpu size={12} />
+                </div>
+                <span className="font-bold text-xs text-sky-900 dark:text-sky-200">TechMart</span>
+              </div>
+              <div className="text-lg font-black text-sky-950 dark:text-white">
+                ₹{metrics.storeComparison.techmart.revenue.toLocaleString('en-IN')}
+              </div>
+              <div className="text-[11px] text-sky-800/80 dark:text-sky-300/80 space-y-0.5">
+                <div>Orders: <strong>{metrics.storeComparison.techmart.orders}</strong></div>
+                <div>AOV: <strong>₹{metrics.storeComparison.techmart.aov.toLocaleString('en-IN')}</strong></div>
+                <div>Units: <strong>{metrics.storeComparison.techmart.units}</strong></div>
+              </div>
             </div>
 
           </div>
 
+          <div className="text-[11px] text-neutral-500 dark:text-neutral-400 bg-neutral-50 dark:bg-white/5 p-3 rounded-xl border border-neutral-200/60 dark:border-white/10">
+            <strong>Key Insight:</strong> ShopPulse drives frequent repeat orders in lifestyle goods, while TechMart generates higher revenue density through high-ticket consumer electronics.
+          </div>
         </div>
-      ) : (
-        /* ================== EMBER BENTO GRID (Image 2) ================= */
-        <div className="space-y-6">
-          
-          {/* Row 1: 4 Bento Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            <IntegrationGaugeCard />
-            <AccentActionCard themeStyle="ember" />
-            <IntelligenceNotesCard />
-            <RegionalDemographicsCard />
+
+        {/* Top-Selling Products Table */}
+        <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-neutral-900/60 border border-neutral-200/80 dark:border-white/10 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-neutral-950 dark:text-white font-heading">
+                Top-Selling Products
+              </h2>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                Ranked by net revenue contribution.
+              </p>
+            </div>
+            <button
+              onClick={() => setActiveTab('reports')}
+              className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <span>Full Report</span>
+              <ArrowUpRight size={13} />
+            </button>
           </div>
 
-          {/* Row 2: Performance Chart + Schedule */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2">
-              <PerformanceChartCard />
-            </div>
-            <div className="lg:col-span-1">
-              <DealsScheduleCard />
-            </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-neutral-200/70 dark:border-white/10 text-neutral-400 dark:text-neutral-500 font-bold uppercase tracking-wider text-[10px]">
+                  <th className="pb-2.5">Product</th>
+                  <th className="pb-2.5">Store</th>
+                  <th className="pb-2.5 text-right">Units</th>
+                  <th className="pb-2.5 text-right">Revenue</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
+                {metrics.topProducts.map((prod, idx) => (
+                  <tr key={prod.id + idx} className="hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors">
+                    <td className="py-2.5 pr-2">
+                      <div className="font-semibold text-neutral-900 dark:text-white truncate max-w-[200px]" title={prod.name}>
+                        {prod.name}
+                      </div>
+                      <div className="text-[10px] text-neutral-400">{prod.category}</div>
+                    </td>
+                    <td className="py-2.5 pr-2">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        prod.store === 'ShopPulse'
+                          ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
+                          : 'bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                      }`}>
+                        {prod.store}
+                      </span>
+                    </td>
+                    <td className="py-2.5 text-right font-medium text-neutral-700 dark:text-neutral-300">
+                      {prod.unitsSold}
+                    </td>
+                    <td className="py-2.5 text-right font-bold text-neutral-900 dark:text-white">
+                      ₹{prod.revenue.toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-
         </div>
-      )}
 
-      {/* ============================================================== */}
-      {/* 4. VISUAL PIPELINE FLOW & REAL-TIME ACTIVITY FEED             */}
-      {/* ============================================================== */}
-      <div className="space-y-6 pt-4">
-        <DataPipelineVisual />
-        <LiveActivityFeed />
       </div>
 
     </div>
   );
 };
-
-export default OverviewPage;

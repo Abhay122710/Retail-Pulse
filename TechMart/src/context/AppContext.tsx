@@ -229,7 +229,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     const tax_value = Math.round((gross_value - discount_value) * 0.18);
-    const shipping_value = gross_value > 50000 ? 0 : 150;
+    const shipping_value = (gross_value - discount_value) > 2500 ? 0 : 150;
     const net_value = gross_value - discount_value + tax_value + shipping_value;
 
     const newTxn: TechMartTransaction = {

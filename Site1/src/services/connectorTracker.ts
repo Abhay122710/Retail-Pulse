@@ -12,7 +12,7 @@ export function getSessionId(): string {
 }
 
 export function sendEvent(eventType: string, payloadData: Record<string, any> = {}) {
-  const fullPayload = {
+  const fullPayload: Record<string, any> = {
     source: 'ShopPulse',
     source_type: 'ecommerce',
     event_type: eventType,
@@ -22,6 +22,55 @@ export function sendEvent(eventType: string, payloadData: Record<string, any> = 
   };
 
   console.log(`[ShopPulse] ${eventType} sent`, fullPayload);
+
+  // Synchronize to shared browser canonical event bus (for standalone/Vercel zero-friction sync)
+  try {
+    const rawEvents = localStorage.getItem('retailpulse_canonical_events_v1');
+    const events: any[] = rawEvents ? JSON.parse(rawEvents) : [];
+    const eventId = `EVT-SP-${Date.now().toString(36)}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const canonicalRecord = {
+      event_id: eventId,
+      source: 'ShopPulse',
+      source_type: 'ecommerce',
+      event_type: eventType,
+      session_id: fullPayload.session_id,
+      user_id: fullPayload.user_id || null,
+      canonical_user_id: fullPayload.user_id ? `USR-SP-${fullPayload.user_id}` : null,
+      product_id: fullPayload.product_id || null,
+      canonical_product_id: fullPayload.product_id ? `PROD-SP-${fullPayload.product_id}` : null,
+      product_name: fullPayload.product_name || null,
+      category: fullPayload.category || null,
+      order_id: fullPayload.order_id || null,
+      canonical_transaction_id: fullPayload.order_id ? `TXN-SP-${fullPayload.order_id}` : null,
+      search_query: fullPayload.search_query || null,
+      results_count: fullPayload.results_count ?? null,
+      view_duration_seconds: fullPayload.view_duration_seconds ?? null,
+      quantity: fullPayload.quantity ?? null,
+      unit_price: fullPayload.unit_price ?? null,
+      total_amount: fullPayload.total_amount ?? null,
+      cart_value: fullPayload.cart_value ?? null,
+      item_count: fullPayload.item_count ?? null,
+      rating: fullPayload.rating ?? null,
+      payment_method: fullPayload.payment_method || null,
+      timestamp: fullPayload.timestamp,
+      payload: JSON.stringify(fullPayload),
+      created_at: new Date().toISOString()
+    };
+    events.unshift(canonicalRecord);
+    if (events.length > 500) events.pop();
+    localStorage.setItem('retailpulse_canonical_events_v1', JSON.stringify(events));
+
+    // Update ShopPulse activity timestamp
+    localStorage.setItem('retailpulse_shoppulse_last_seen', new Date().toISOString());
+
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel('retailpulse_pipeline_bus');
+      channel.postMessage({ type: 'NEW_CANONICAL_EVENT', event: canonicalRecord });
+      channel.close();
+    }
+  } catch (e) {
+    // Ignore storage quota
+  }
 
   // Non-blocking fetch with retry mechanism (up to 3 retries)
   const attemptSend = (retriesLeft: number) => {

@@ -2,21 +2,24 @@ export type SourceId = 'ShopPulse' | 'TechMart';
 export type SourceSelection = 'ShopPulse' | 'TechMart' | 'ALL SOURCES';
 
 export type DashboardTab = 
-  | 'extraction'
-  | 'live-stream'
+  | 'dashboard'
+  | 'forecast'
+  | 'reports'
+  | 'ai-insights'
+  | 'settings'
   | 'overview'
   | 'predictive'
+  | 'pulse-ai'
+  | 'extraction'
+  | 'live-stream'
   | 'pipeline'
   | 'profitability'
   | 'benchmarking'
   | 'simulator'
   | 'segmentation'
-  | 'reports'
-  | 'pulse-ai'
   | 'sources'
   | 'extracted-data'
-  | 'insights'
-  | 'settings';
+  | 'insights';
 
 export type ExtractionStep = 'idle' | 'connecting' | 'fetching' | 'processing' | 'complete';
 

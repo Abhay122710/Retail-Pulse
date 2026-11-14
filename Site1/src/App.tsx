@@ -46,6 +46,7 @@ const MainApp: React.FC = () => {
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   // Initialize Data
@@ -196,6 +197,7 @@ const MainApp: React.FC = () => {
 
   const handleOrderComplete = (_order: Order) => {
     setCartItems([]);
+    setAppliedCoupon(null);
     refreshData();
   };
 
@@ -617,6 +619,8 @@ const MainApp: React.FC = () => {
             onAddToCart={handleAddToCart}
             allProducts={products}
             onSelectProduct={handleOpenProductDetails}
+            appliedCoupon={appliedCoupon}
+            onApplyCoupon={setAppliedCoupon}
           />
         </div>
 
@@ -637,6 +641,8 @@ const MainApp: React.FC = () => {
                 onAddToCart={handleAddToCart}
                 allProducts={products}
                 onSelectProduct={handleOpenProductDetails}
+                appliedCoupon={appliedCoupon}
+                onApplyCoupon={setAppliedCoupon}
               />
             </div>
           </div>
@@ -664,6 +670,7 @@ const MainApp: React.FC = () => {
         cartItems={cartItems}
         currentUser={currentUser}
         onOrderComplete={handleOrderComplete}
+        appliedCoupon={appliedCoupon}
       />
 
       <AuthModal

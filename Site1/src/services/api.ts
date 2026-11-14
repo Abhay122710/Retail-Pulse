@@ -24,8 +24,9 @@ export const api = {
     shippingCity: string,
     shippingState: string,
     paymentMethod: PaymentMethod,
-    cartItems: { product: Product; quantity: number }[]
-  ) => db.createOrder(customerId, shippingCity, shippingState, paymentMethod, cartItems),
+    cartItems: { product: Product; quantity: number }[],
+    appliedCoupon?: string | null
+  ) => db.createOrder(customerId, shippingCity, shippingState, paymentMethod, cartItems, appliedCoupon),
   updateOrderStatus: (orderId: string, status: OrderStatus) => db.updateOrderStatus(orderId, status),
   deleteOrder: (orderId: string) => db.deleteOrder(orderId),
 

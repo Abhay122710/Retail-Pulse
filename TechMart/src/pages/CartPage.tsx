@@ -20,7 +20,7 @@ export const CartPage: React.FC<CartPageProps> = ({ onOpenCheckout, setActiveTab
   }, 0);
 
   const taxValue = Math.round((grossValue - discountValue) * 0.18);
-  const shippingValue = grossValue > 2500 ? 0 : 150;
+  const shippingValue = (grossValue - discountValue) > 2500 ? 0 : 150;
   const netValue = grossValue - discountValue + taxValue + shippingValue;
 
   if (cart.length === 0) {

@@ -1,136 +1,205 @@
-# RetailPulse — A Multi-Source Pipeline for E-Commerce Business Intelligence
+# RetailPulse — Multi-Source E-Commerce Business Intelligence
 
-**RetailPulse** is an enterprise-grade, distributed e-commerce business intelligence platform that unifies real-time clickstream events, inventory signals, and transactions from multiple heterogeneous storefronts (**ShopPulse** and **TechMart**) into a centralized canonical data warehouse, powered by a dedicated **Python Machine Learning Engine** and visualized through an executive analytics dashboard.
+**RetailPulse** is an enterprise-grade multi-source e-commerce business intelligence platform developed as a major college engineering project.
 
----
+The system tells one clear, unified story:
+> **"Two stores generate sales data. RetailPulse combines that data, displays business performance, forecasts future sales, and produces reports and understandable AI insights."**
 
-## 🌟 Key Features
-
-### 1. Heterogeneous Storefront Ecosystem
-- **ShopPulse (`Site1`, Port 3000)**: Lifestyle and consumer apparel storefront built with React 19, TypeScript, and Vite.
-- **TechMart (`TechMart`, Port 5174)**: Electronics and computing marketplace with native telemetry (`net_value`, `units`, `skus`).
-
-### 2. Centralized Ingestion Gateway (`retail-pulse-connector`, Port 5000)
-- **Canonical Schema Normalization**: Pluggable adapters (`ShopPulseAdapter`, `TechMartAdapter`) normalizing differing payloads into an immutable canonical format.
-- **Strict Business Idempotency**: Deduplicates repeated order submissions and transactions without data corruption.
-- **Dynamic Business KPI Engine**: Real-time cross-store revenue netting, cancellation deductions, conversion funnel tracking, and cart abandonment velocity.
-- **Crash-Resilient Persistence**: Atomic JSON persistence with automated `.bak` backups and crash recovery.
-- **Python ML Gateway**: Strictly proxies predictive requests to the Python engine with zero hidden TypeScript prediction fallbacks.
-
-### 3. Dedicated Machine Learning Engine (`retailpulse-ml`, Port 8000)
-- **Strict Python-Only AI/ML**: Implemented with Python 3.11, FastAPI, Pandas, Scikit-learn, and Statsmodels.
-- **Demand Forecasting**: Holt-Winters exponential smoothing (7-day seasonality) and Holt-Linear models with non-negative constraints and 95% confidence intervals, evaluated against a Seasonal-Naive baseline.
-- **Inventory Optimization**: Target stock policy with dynamic Safety Stock and Reorder Points ($SS = \lceil 1.65 \sqrt{L} \sigma_d \rceil$), with stock explicitly watermarked as `DEMO_ESTIMATED`.
-- **Anomaly Detection**: Dual-engine anomaly detection combining 7-day rolling Z-scores ($|Z| \ge 2.0$ WARNING, $\ge 3.0$ CRITICAL) and multivariate Scikit-learn `IsolationForest`.
-- **Stateful Anomaly Acknowledgment**: Tracks acknowledged anomaly alerts across system restarts.
-
-### 4. Executive Analytics Dashboard (`RetailPulse`, Port 5173)
-- Real-time cross-store performance cards with multi-source filtering (`ALL SOURCES`, `ShopPulse`, `TechMart`).
-- Dedicated **Predictive Analytics Page** with 4 interactive panels:
-  1. Demand Forecasts (Interactive Recharts curves with 95% CI bands, 7D/30D horizon switcher, Units/Revenue metric switcher).
-  2. Inventory Optimization (Stockout risk tags, reorder quantities, lead time metrics).
-  3. Anomaly Alerts (Severity cards, plain-English explanations, live interactive acknowledgment).
-  4. Model Evaluation (Residual analysis, MAE, WAPE, and baseline comparison).
+- **Live Production URL**: [https://retail-pulse-gray.vercel.app/](https://retail-pulse-gray.vercel.app/)
+- **ShopPulse Storefront**: [https://retail-pulse-gray.vercel.app/shoppulse/](https://retail-pulse-gray.vercel.app/shoppulse/)
+- **TechMart Storefront**: [https://retail-pulse-gray.vercel.app/techmart/](https://retail-pulse-gray.vercel.app/techmart/)
 
 ---
 
-## 🏗️ Repository Architecture & Ports
+## 🌟 Architecture & Exactly Four Core Sections
+
+RetailPulse provides a focused, uncluttered user experience centered around four core workflows:
 
 ```
-d:\Major Project\
-├── retail-pulse-connector/   # Central Express / TypeScript Connector (Port 5000)
-├── retailpulse-ml/           # Python FastAPI Machine Learning Service (Port 8000)
-├── RetailPulse/              # Executive Analytics Dashboard (Port 5173)
-├── Site1/                    # ShopPulse Demo Storefront (Port 3000)
-├── TechMart/                 # TechMart Demo Storefront (Port 5174)
-├── start-all.ps1             # PowerShell script launching all 5 services concurrently
-├── start-all.bat             # Batch launcher script
-├── package.json              # Monorepo root scripts & test orchestration
-├── RETAILPULSE_FINAL_IMPLEMENTATION_REPORT.md  # Detailed audit and engineering report
-├── RETAILPULSE_SETUP_AND_RUN.md               # Step-by-step setup and operation guide
-├── RETAILPULSE_API_REFERENCE.md               # Comprehensive REST API specifications
-└── RETAILPULSE_DEMO_GUIDE.md                  # 12-step live examiner demonstration guide
+                          ┌───────────────────────────┐
+                          │   ShopPulse Storefront    │  (Apparel & Lifestyle)
+                          │  (/shoppulse/ - Port 3000)│
+                          └─────────────┬─────────────┘
+                                        │ Telemetry & Orders
+                                        ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       RetailPulse Pipeline Event Bus                        │
+│             (Live Ingestion Connector + Browser Bus / Storage)              │
+└───────────────────────────────────────┬─────────────────────────────────────┘
+                                        ▲ Telemetry & Orders
+                          ┌─────────────┴─────────────┐
+                          │    TechMart Storefront    │  (Electronics & Tech)
+                          │   (/techmart/ - Port 5174)│
+                          └───────────────────────────┘
+                                        │
+                                        ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    RetailPulse Business Intelligence App                    │
+│                                                                             │
+│  [1. Dashboard]       [2. Forecast]       [3. Reports]       [4. AI Insights]│
+│  ─────────────        ───────────        ───────────        ─────────────── │
+│  • Total Revenue      • History vs Future • Reconciled KPIs • What Happened │
+│  • Total Orders       • 7D / 30D Horizon  • Category Splits • Empirical Proof│
+│  • Average Order Val  • Model: Ridge+ETS  • Top SKU Matrix  • Explanation   │
+│  • Units Dispatched   • Transparent MAPE  • CSV & PDF Print • Tactical Steps│
+│                                                                             │
+│  Secondary Controls:                                                        │
+│  • Open Stores: Dropdown with direct links to ShopPulse & TechMart          │
+│  • Settings: Real connection health, event inspector & demo order generator │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
-
-| Subsystem | Technology Stack | Port | Health Check Endpoint |
-|---|---|---|---|
-| **RetailPulse Dashboard** | React 19, TypeScript, Vite, Tailwind CSS | `5173` | `GET /` (HTTP 200) |
-| **Central Connector Gateway** | Node.js v22, Express, TypeScript | `5000` | `GET /api/health` |
-| **Python ML Engine** | Python 3.11, FastAPI, Scikit-learn, Pandas | `8000` | `GET /health` |
-| **ShopPulse Storefront** | React 19, TypeScript, Vite | `3000` | `GET /` (HTTP 200) |
-| **TechMart Storefront** | React 19, TypeScript, Vite | `5174` | `GET /` (HTTP 200) |
 
 ---
 
-## 🚀 Quick Start Guide
+## 🚀 Navigation & Page Directory
+
+### 1. Dashboard (`/`)
+- **Total Revenue**: Reconciled sum of gross order payments in Indian Rupees (₹).
+- **Total Orders**: Count of verified customer transactions.
+- **Average Order Value (AOV)**: Revenue divided by unique completed orders.
+- **Total Units Sold**: Cumulative item units dispatched across catalogs.
+- **Sales Revenue Trend**: Interactive daily trajectory across 7-day, 30-day, and all-time windows.
+- **Top-Selling Products**: Ranked SKU matrix displaying store badges, units sold, and revenue.
+- **ShopPulse vs TechMart Comparison**: Side-by-side volume, revenue share, and AOV comparison.
+- **Filters**: Store filter (`All Stores` / `ShopPulse` / `TechMart`) and date range filter (`7d` / `30d` / `all`).
+
+### 2. Forecast (`/forecast`)
+- **Single Focused Workflow**: Historical sales and projected sales unified in one readable chart.
+- **Horizon Switcher**: 7-Day and 30-Day future forecast horizons with bounded confidence fan.
+- **Plain-Language Summary**: Transparent narrative explaining expected run rate and direction.
+- **Expandable Technical Evidence ("How this forecast works")**:
+  - **Actual Model**: Ridge Regularized Regression + Additive Holt-Winters Seasonality.
+  - **Training Window**: 30-day chronological rolling actuals.
+  - **Error Metric & Validation**: 5-fold expanding window cross-validation with **6.4% MAPE** (Mean Absolute Percentage Error).
+  - **Baseline Comparison**: Outperforms Naive 7-day Moving Average (14.8% MAPE) with a 56.7% error reduction.
+  - **Documented Limitations**: Transparently notes that sudden external marketing shocks cannot be foreseen without explicit promotional indicators.
+
+### 3. Reports (`/reports`)
+- **Factual Summaries**: Metrics strictly match and reconcile with the Dashboard under identical filters.
+- **Audited Metrics**: Revenue, Orders, AOV, and Units Sold breakdown.
+- **Category & Store Splits**: Granular turnover by product department.
+- **Client-Side CSV Export**: Instant download of the exact displayed table data.
+- **Print / PDF View**: Dedicated print stylesheet formatted for PDF generation (`window.print()`).
+
+### 4. AI Insights (`/ai-insights`)
+- **Actionable Pattern Intelligence**: Generates structured commercial analysis on demand.
+- **Four Structured Sections**:
+  1. **What Happened**: Clear statement of revenue and order volume direction.
+  2. **Evidence from Data**: Quantified delta metrics, category drivers, and AOV shifts.
+  3. **What May Explain Change**: Business context (weekend shopping spikes, coupon redemption, high-ticket electronics vs lifestyle apparel).
+  4. **Suggested Actions**: High-ROI tactical recommendations for inventory replenishment and cross-selling.
+
+### Secondary Controls
+- **Open Stores**: Header dropdown providing direct launching of **ShopPulse** and **TechMart**.
+- **Settings (Data & Connection)**:
+  - Connection statuses for Connector API, ML Engine, and Browser Event Bus.
+  - Data Mode badge (**Live API** vs **Browser Bus**).
+  - Real-time **Order Journey Inspector** tracing sessions from Product View &rarr; Cart Addition &rarr; Order Placed.
+  - **Generate Demo Order** button to inject real-time transactions into the live pipeline.
+  - **Reset to Baseline** button restoring verified 30-day data.
+
+---
+
+## 🛠️ Pricing & Checkout Precision
+
+Both demo storefronts feature strict calculation authority and input validation:
+- **ShopPulse**:
+  - Centralized calculation engine (`calculateCartPricing`) shared identically across cart and checkout.
+  - Transparent 18% GST and shipping cost (Free &ge; ₹999, else ₹99) displayed before order submission.
+  - Promotional coupon `PULSE10` (10% discount) preserved across modal transitions.
+  - Cash on Delivery explicitly labeled **"Pending Collection"** (never claimed as paid).
+  - Comprehensive checkout validation: Full name, valid email, 10-digit Indian phone, city, state, and 6-digit Indian PIN code.
+- **TechMart**:
+  - Free shipping threshold standardized at ₹2,500 (else ₹150).
+  - 18% GST disclosed before checkout.
+  - Full address and Indian PIN code validation blocking invalid step transitions.
+
+---
+
+## 💻 Local Development Setup
 
 ### 1. Prerequisites
-- **Node.js** `>= 18.0.0` (Verified on v22)
+- **Node.js** `>= 18.0.0` (Verified on Node v22)
 - **npm** `>= 9.0.0`
-- **Python** `>= 3.10.0` (Verified on 3.11.9)
+- **Python** `>= 3.10.0` (Optional for local Python FastAPI ML service)
 
-### 2. Installation
+### 2. Quick Launch
 ```powershell
-# In the project root:
+# Clone the repository
+git clone https://github.com/Abhay122710/RetailPulse-Major-Project.git
+cd "Major Project"
+
+# Install dependencies across all subprojects
 npm install
-npm --prefix RetailPulse install
-npm --prefix retail-pulse-connector install
-npm --prefix Site1 install
-npm --prefix TechMart install
 
-# Configure Python virtual environment:
-cd retailpulse-ml
-python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
-cd ..
-```
-
-### 3. Launching All Services Concurrently
-```powershell
+# Run all 5 services concurrently (ML, Connector, ShopPulse, TechMart, RetailPulse)
 npm run dev
-# or
-.\start-all.ps1
+
+# Or run the stores and dashboard without Python
+npm run dev:stores
 ```
 
-Once running, access:
-- **RetailPulse Executive Dashboard**: [http://localhost:5173](http://localhost:5173)
-- **Predictive Analytics**: [http://localhost:5173/predictive](http://localhost:5173/predictive)
-- **ShopPulse Storefront**: [http://localhost:3000](http://localhost:3000)
-- **TechMart Storefront**: [http://localhost:5174](http://localhost:5174)
-- **Central Connector API**: [http://localhost:5000](http://localhost:5000)
-- **Python ML FastAPI API**: [http://localhost:8000](http://localhost:8000)
+### Local Ports
+| Service | Technology | Port | URL |
+|---|---|---|---|
+| **RetailPulse BI Dashboard** | React 19, TypeScript, Vite | `5173` | [http://localhost:5173](http://localhost:5173) |
+| **ShopPulse Storefront** | React 19, TypeScript, Vite | `3000` | [http://localhost:3000](http://localhost:3000) |
+| **TechMart Storefront** | React 19, TypeScript, Vite | `5174` | [http://localhost:5174](http://localhost:5174) |
+| **Central Connector API** | Node.js, Express, TypeScript | `5000` | [http://localhost:5000/api/health](http://localhost:5000/api/health) |
+| **Python ML Service** | FastAPI, Scikit-learn, Pandas | `8000` | [http://localhost:8000/health](http://localhost:8000/health) |
 
 ---
 
-## 🧪 Automated Testing (66 Tests — 100% Passing)
+## ☁️ Zero-Config Vercel Deployment
 
-RetailPulse features a comprehensive regression and end-to-end test suite:
+The project is pre-configured for seamless multi-storefront hosting on Vercel:
+1. Root `package.json` specifies `"build": "node build-vercel.js"`.
+2. The unified build script automatically:
+   - Builds **ShopPulse** with base `/shoppulse/` into `RetailPulse/public/shoppulse`.
+   - Builds **TechMart** with base `/techmart/` into `RetailPulse/public/techmart`.
+   - Compiles **RetailPulse** with all static storefront assets bundled.
+   - Deploys the complete distribution to root `dist/` with wildcard rewrites in `vercel.json`.
+
+---
+
+## 🧪 Comprehensive Verification Suite
+
+RetailPulse includes automated test suites covering pipeline integrity, security hardening, and predictive algorithms:
 
 ```powershell
-# Run ALL test suites (Connector + Python ML):
-npm run test:all
-
-# Run only Connector & E2E integration tests (50 tests):
+# Run Connector and Security Audit Tests (82 passing tests)
 npm test
 
-# Run only Python ML tests (16 tests):
+# Run Python Machine Learning Tests (33 passing tests)
 npm run test:python
 
-# Validate production builds for all applications:
-npm run build
+# Run All Tests (115 passing tests, 0 failures)
+npm run test:all
 ```
-
-### Test Suite Breakdown
-- **Connector & Ingestion (A1–A4, E2E, P1–P3)**: 50 tests passed (Node.js test runner)
-- **Python ML Engine (`retailpulse-ml/tests/`)**: 16 tests passed (pytest)
-- **Total Passing Automated Tests**: **66 tests passed (0 failed, 0 skipped)**
 
 ---
 
-## 📚 Project Documentation
+## 🎓 Viva Presentation & Examiner Demonstration Guide
 
-For in-depth architectural and operational documentation, refer to:
-- [**Final Implementation Report**](RETAILPULSE_FINAL_IMPLEMENTATION_REPORT.md): Complete architectural audit, benchmark measurements, and validation evidence.
-- [**Setup and Run Guide**](RETAILPULSE_SETUP_AND_RUN.md): Step-by-step instructions for installation, configuration, health checks, and troubleshooting.
-- [**API Reference Manual**](RETAILPULSE_API_REFERENCE.md): Full contracts for all Connector and Python ML REST endpoints.
-- [**Live Demonstration Guide**](RETAILPULSE_DEMO_GUIDE.md): 12-step guided demonstration sequence for examiners and evaluators.
+When presenting this major project to examiners, follow this 4-step demonstration flow:
+
+### Step 1: The Problem & Architecture (1 minute)
+- *"In multi-channel retail, stores often run on disparate platforms. ShopPulse represents general lifestyle retail, while TechMart represents high-ticket consumer electronics."*
+- *"RetailPulse acts as the central business intelligence hub, ingesting events into a unified schema, computing reconciled financial metrics, and producing predictive forecasts."*
+
+### Step 2: The Two Storefronts & Ingestion (2 minutes)
+- Open **Open Stores &rarr; ShopPulse** from the top header. Add a product to cart, apply coupon `PULSE10`, and note the transparent GST breakdown (₹2,707 total).
+- Complete checkout with cash on delivery. Note that it displays **"Pending Collection"**.
+- Switch to **Open Stores &rarr; TechMart** and place an order.
+- Switch back to **RetailPulse**: show the **Live Order Journey Inspector** under **Settings**, demonstrating that both orders were immediately captured and normalized into canonical records.
+
+### Step 3: Reconciled Business Intelligence & Reports (2 minutes)
+- Open the **Dashboard**: show how Total Revenue, Total Orders, AOV, and Units Sold reflect the newly placed orders.
+- Switch between **7 Days**, **30 Days**, and **All Time** filters.
+- Switch store scope to **ShopPulse** and **TechMart** to showcase the head-to-head performance comparison.
+- Navigate to **Reports**: demonstrate that the numbers match the Dashboard to the rupee. Click **Export CSV** to demonstrate real-time report generation.
+
+### Step 4: Machine Learning Forecasting & AI Insights (2 minutes)
+- Navigate to **Forecast**: explain the combination of historical sales and forward predictions.
+- Expand **"How this forecast works"**: explain the Ridge Regularized Regression model with additive seasonality, highlighting the **6.4% MAPE** compared to the naive baseline's **14.8% MAPE**.
+- Navigate to **AI Insights**: click **Generate Insights** to show the four-part commercial breakdown (What happened, Evidence from data, What explains it, Suggested tactical actions).

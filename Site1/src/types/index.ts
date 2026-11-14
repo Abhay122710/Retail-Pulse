@@ -42,6 +42,8 @@ export interface Order {
   shipping_state: string;
   subtotal: number;
   discount: number;
+  coupon_code?: string;
+  coupon_discount?: number;
   tax: number;
   shipping_cost: number;
   total_amount: number;

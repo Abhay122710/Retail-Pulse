@@ -1,15 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
   "rewrites": [
-    { "source": "/shoppulse/assets/(.*)", "destination": "/shoppulse/assets/$1" },
+    { "source": "/shoppulse/assets/:match*", "destination": "/shoppulse/assets/:match*" },
+    { "source": "/shoppulse/:match*", "destination": "/shoppulse/index.html" },
     { "source": "/shoppulse", "destination": "/shoppulse/index.html" },
-    { "source": "/shoppulse/(.*)", "destination": "/shoppulse/index.html" },
-    { "source": "/techmart/assets/(.*)", "destination": "/techmart/assets/$1" },
+    { "source": "/techmart/assets/:match*", "destination": "/techmart/assets/:match*" },
+    { "source": "/techmart/:match*", "destination": "/techmart/index.html" },
     { "source": "/techmart", "destination": "/techmart/index.html" },
-    { "source": "/techmart/(.*)", "destination": "/techmart/index.html" },
-    { "source": "/assets/(.*)", "destination": "/assets/$1" },
+    { "source": "/assets/:match*", "destination": "/assets/:match*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
-

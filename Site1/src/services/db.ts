@@ -1,4 +1,5 @@
 import { Product, Customer, Order, OrderItem, Review, OrderStatus, PaymentMethod } from '../types';
+import { calculateCartPricing } from '../utils/pricing';
 import {
   INITIAL_PRODUCTS,
   INITIAL_CUSTOMERS,
@@ -164,7 +165,8 @@ class ShopPulseDB {
     shippingCity: string,
     shippingState: string,
     paymentMethod: PaymentMethod,
-    cartItems: { product: Product; quantity: number }[]
+    cartItems: { product: Product; quantity: number }[],
+    appliedCoupon: string | null = null
   ): Order {
     const orders = this.getOrders();
     const allItems = this.getOrderItems();
@@ -173,17 +175,13 @@ class ShopPulseDB {
     const orderId = `ORD-${orderNum}`;
     const now = new Date().toISOString();
 
-    let subtotal = 0;
-    let totalDiscount = 0;
+    const pricing = calculateCartPricing(cartItems, appliedCoupon);
 
     const newOrderItems: OrderItem[] = cartItems.map((ci, index) => {
       const unitPrice = ci.product.price;
       const discAmt = Math.round(unitPrice * (ci.product.discount / 100)) * ci.quantity;
       const itemSubtotal = unitPrice * ci.quantity;
       const itemFinal = itemSubtotal - discAmt;
-
-      subtotal += itemSubtotal;
-      totalDiscount += discAmt;
 
       return {
         order_item_id: `OI-${orderNum}-${index + 1}`,
@@ -197,11 +195,6 @@ class ShopPulseDB {
       };
     });
 
-    const netSubtotal = subtotal - totalDiscount;
-    const tax = Math.round(netSubtotal * 0.18); // 18% GST
-    const shippingCost = netSubtotal > 999 ? 0 : 99;
-    const totalAmount = netSubtotal + tax + shippingCost;
-
     const newOrder: Order = {
       order_id: orderId,
       customer_id: customerId,
@@ -210,11 +203,13 @@ class ShopPulseDB {
       payment_method: paymentMethod,
       shipping_city: shippingCity,
       shipping_state: shippingState,
-      subtotal,
-      discount: totalDiscount,
-      tax,
-      shipping_cost: shippingCost,
-      total_amount: totalAmount,
+      subtotal: pricing.rawSubtotal,
+      discount: pricing.productDiscount,
+      coupon_code: pricing.couponCode || undefined,
+      coupon_discount: pricing.couponDiscount > 0 ? pricing.couponDiscount : undefined,
+      tax: pricing.taxAmount,
+      shipping_cost: pricing.shippingCost,
+      total_amount: pricing.totalAmount,
     };
 
     orders.unshift(newOrder);

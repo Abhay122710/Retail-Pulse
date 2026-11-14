@@ -1,6 +1,62 @@
 {
   "events": [
     {
+      "event_id": "EVT-TM-mw2jln4n-9952",
+      "source": "TechMart",
+      "source_type": "ecommerce",
+      "event_type": "PAGE_VIEW",
+      "session_id": "TM-SESSION-434336",
+      "user_id": null,
+      "canonical_user_id": null,
+      "product_id": null,
+      "canonical_product_id": null,
+      "product_name": null,
+      "category": null,
+      "order_id": null,
+      "canonical_transaction_id": null,
+      "search_query": null,
+      "results_count": null,
+      "view_duration_seconds": null,
+      "quantity": null,
+      "unit_price": null,
+      "total_amount": null,
+      "cart_value": null,
+      "item_count": null,
+      "rating": null,
+      "payment_method": null,
+      "timestamp": "2026-11-04T20:01:39.656Z",
+      "payload": "{\"source\":\"TechMart\",\"source_type\":\"ecommerce\",\"event_type\":\"PAGE_VIEW\",\"session_id\":\"TM-SESSION-434336\",\"timestamp\":\"2026-11-04T20:01:39.656Z\",\"page\":\"Home\"}",
+      "created_at": "2026-11-04T20:01:39.671Z"
+    },
+    {
+      "event_id": "EVT-SP-mw2jlj5h-2668",
+      "source": "ShopPulse",
+      "source_type": "ecommerce",
+      "event_type": "PAGE_VIEW",
+      "session_id": "SP-SESSION-616728",
+      "user_id": null,
+      "canonical_user_id": null,
+      "product_id": null,
+      "canonical_product_id": null,
+      "product_name": null,
+      "category": null,
+      "order_id": null,
+      "canonical_transaction_id": null,
+      "search_query": null,
+      "results_count": null,
+      "view_duration_seconds": null,
+      "quantity": null,
+      "unit_price": null,
+      "total_amount": null,
+      "cart_value": null,
+      "item_count": null,
+      "rating": null,
+      "payment_method": null,
+      "timestamp": "2026-11-04T20:01:34.477Z",
+      "payload": "{\"source\":\"ShopPulse\",\"source_type\":\"ecommerce\",\"event_type\":\"PAGE_VIEW\",\"session_id\":\"SP-SESSION-616728\",\"timestamp\":\"2026-11-04T20:01:34.477Z\",\"page\":\"Home\"}",
+      "created_at": "2026-11-04T20:01:34.517Z"
+    },
+    {
       "event_id": "EVT-SP-mw2iurv2-1500",
       "source": "ShopPulse",
       "source_type": "ecommerce",
@@ -5215,16 +5271,16 @@
       "source_name": "ShopPulse General E-Commerce",
       "source_type": "ecommerce",
       "status": "Connected",
-      "last_seen": "2026-11-04T19:40:45.982Z",
-      "event_count": 104
+      "last_seen": "2026-11-04T20:01:34.477Z",
+      "event_count": 105
     },
     {
       "source_id": "TechMart",
       "source_name": "TechMart Electronics Store",
       "source_type": "ecommerce",
       "status": "Connected",
-      "last_seen": "2026-11-04T19:18:28.081Z",
-      "event_count": 82
+      "last_seen": "2026-11-04T20:01:39.656Z",
+      "event_count": 83
     }
   ],
   "extractions": [
@@ -42282,6 +42338,20 @@
       "user_id": null,
       "started_at": "2026-11-04T19:40:45.979Z",
       "last_activity": "2026-11-04T19:40:45.982Z"
+    },
+    {
+      "session_id": "SP-SESSION-616728",
+      "source": "ShopPulse",
+      "user_id": null,
+      "started_at": "2026-11-04T20:01:34.477Z",
+      "last_activity": "2026-11-04T20:01:34.477Z"
+    },
+    {
+      "session_id": "TM-SESSION-434336",
+      "source": "TechMart",
+      "user_id": null,
+      "started_at": "2026-11-04T20:01:39.656Z",
+      "last_activity": "2026-11-04T20:01:39.656Z"
     }
   ],
   "forecasts": [
@@ -42802,7 +42872,7 @@
       "created_at": "2026-10-15T19:18:52.828866Z"
     },
     {
-      "forecast_id": "FCST-PY-ALL_SOURCES-AGG-7D-1793159117",
+      "forecast_id": "FCST-PY-ALL_SOURCES-AGG-7D-1793802708",
       "source": "ALL SOURCES",
       "product_id": null,
       "product_name": null,
@@ -42810,43 +42880,43 @@
       "horizon_days": 7,
       "forecast_points": [
         {
-          "date": "2026-10-29",
+          "date": "2026-11-05",
           "predicted_demand": 0,
           "lower_bound": 0,
           "upper_bound": 0
         },
         {
-          "date": "2026-10-30",
+          "date": "2026-11-06",
           "predicted_demand": 0,
           "lower_bound": 0,
           "upper_bound": 0
         },
         {
-          "date": "2026-10-31",
+          "date": "2026-11-07",
           "predicted_demand": 0,
           "lower_bound": 0,
           "upper_bound": 0
         },
         {
-          "date": "2026-11-01",
+          "date": "2026-11-08",
           "predicted_demand": 0,
           "lower_bound": 0,
           "upper_bound": 0
         },
         {
-          "date": "2026-11-02",
+          "date": "2026-11-09",
           "predicted_demand": 0,
           "lower_bound": 0,
           "upper_bound": 0
         },
         {
-          "date": "2026-11-03",
+          "date": "2026-11-10",
           "predicted_demand": 0,
           "lower_bound": 0,
           "upper_bound": 0
         },
         {
-          "date": "2026-11-04",
+          "date": "2026-11-11",
           "predicted_demand": 0,
           "lower_bound": 0,
           "upper_bound": 0
@@ -42859,13 +42929,13 @@
       "warnings": [
         "Insufficient historical observation period (0 days available; minimum 5 required for statistical forecasting)."
       ],
-      "created_at": "2026-10-28T09:15:17.588610Z"
+      "created_at": "2026-11-04T20:01:48.282709Z"
     }
   ],
   "anomalies": [],
   "inventory_recommendations": [
     {
-      "recommendation_id": "REC-PY-SH-P106-1793794201",
+      "recommendation_id": "REC-PY-SH-P106-1793802708",
       "product_id": "P106",
       "product_name": "CrystalVision 4K USB-C Webcam",
       "source": "ShopPulse",
@@ -42889,10 +42959,37 @@
         "Safety stock: ceil(1.65 * sqrt(7) * 0.5) = 3 units.",
         "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 20 units."
       ],
-      "created_at": "2026-11-04T17:40:01.635822Z"
+      "created_at": "2026-11-04T20:01:48.348774Z"
     },
     {
-      "recommendation_id": "REC-PY-SH-P105-1793794201",
+      "recommendation_id": "REC-PY-TE-TM-PROD-106-1793802708",
+      "product_id": "TM-PROD-106",
+      "product_name": "StreamCam 4K Pro Broadcast Webcam",
+      "source": "TechMart",
+      "category": "Accessories",
+      "current_stock": 2,
+      "stock_data_source": "DEMO_ESTIMATED",
+      "supplier_lead_time_days": 5,
+      "daily_forecast_rate": 0,
+      "expected_demand_lead_time": 0,
+      "safety_stock": 2,
+      "reorder_point": 2,
+      "suggested_reorder_qty": 10,
+      "stockout_risk_level": "MEDIUM",
+      "stockout_risk_percentage": 0,
+      "urgency": "UPCOMING",
+      "explanation": "Inventory position (2 units) is at or below the reorder point (2 units). At 0.0 units/day burn rate, remaining stock will deplete in ~99 days (supplier lead time: 5 days). Recommend reordering 10 units.",
+      "assumptions": [
+        "Inventory stock is DEMO_ESTIMATED baseline dynamically adjusted by canonical sales events (not live warehouse ERP).",
+        "Supplier lead time: 5 calendar days based on standard supplier catalog agreement.",
+        "Target service level: 95% (standard normal Z-factor = 1.65).",
+        "Safety stock: ceil(1.65 * sqrt(5) * 0.5) = 2 units.",
+        "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 10 units."
+      ],
+      "created_at": "2026-11-04T20:01:48.348774Z"
+    },
+    {
+      "recommendation_id": "REC-PY-SH-P105-1793802708",
       "product_id": "P105",
       "product_name": "Ultra-Slim Mechanical Gaming Keyboard",
       "source": "ShopPulse",
@@ -42916,10 +43013,64 @@
         "Safety stock: ceil(1.65 * sqrt(5) * 0.5) = 2 units.",
         "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 15 units."
       ],
-      "created_at": "2026-11-04T17:40:01.635822Z"
+      "created_at": "2026-11-04T20:01:48.348774Z"
     },
     {
-      "recommendation_id": "REC-PY-SH-P103-1793794201",
+      "recommendation_id": "REC-PY-TE-TM-PROD-101-1793802708",
+      "product_id": "TM-PROD-101",
+      "product_name": "NovaBook Pro 16 Laptop",
+      "source": "TechMart",
+      "category": "Computers",
+      "current_stock": 6,
+      "stock_data_source": "DEMO_ESTIMATED",
+      "supplier_lead_time_days": 8,
+      "daily_forecast_rate": 0,
+      "expected_demand_lead_time": 0,
+      "safety_stock": 3,
+      "reorder_point": 3,
+      "suggested_reorder_qty": 0,
+      "stockout_risk_level": "LOW",
+      "stockout_risk_percentage": 10,
+      "urgency": "ADEQUATE",
+      "explanation": "Inventory position is healthy (6 units vs ROP 3 units). Adequate stock for current forecast. No reorder needed.",
+      "assumptions": [
+        "Inventory stock is DEMO_ESTIMATED baseline dynamically adjusted by canonical sales events (not live warehouse ERP).",
+        "Supplier lead time: 8 calendar days based on standard supplier catalog agreement.",
+        "Target service level: 95% (standard normal Z-factor = 1.65).",
+        "Safety stock: ceil(1.65 * sqrt(8) * 0.5) = 3 units.",
+        "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 10 units."
+      ],
+      "created_at": "2026-11-04T20:01:48.348774Z"
+    },
+    {
+      "recommendation_id": "REC-PY-TE-TM-PROD-104-1793802708",
+      "product_id": "TM-PROD-104",
+      "product_name": "Aerox Ultra Wireless Gaming Mouse",
+      "source": "TechMart",
+      "category": "Peripherals",
+      "current_stock": 5,
+      "stock_data_source": "DEMO_ESTIMATED",
+      "supplier_lead_time_days": 3,
+      "daily_forecast_rate": 0,
+      "expected_demand_lead_time": 0,
+      "safety_stock": 2,
+      "reorder_point": 2,
+      "suggested_reorder_qty": 0,
+      "stockout_risk_level": "LOW",
+      "stockout_risk_percentage": 8,
+      "urgency": "ADEQUATE",
+      "explanation": "Inventory position is healthy (5 units vs ROP 2 units). Adequate stock for current forecast. No reorder needed.",
+      "assumptions": [
+        "Inventory stock is DEMO_ESTIMATED baseline dynamically adjusted by canonical sales events (not live warehouse ERP).",
+        "Supplier lead time: 3 calendar days based on standard supplier catalog agreement.",
+        "Target service level: 95% (standard normal Z-factor = 1.65).",
+        "Safety stock: ceil(1.65 * sqrt(3) * 0.5) = 2 units.",
+        "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 15 units."
+      ],
+      "created_at": "2026-11-04T20:01:48.348774Z"
+    },
+    {
+      "recommendation_id": "REC-PY-SH-P103-1793802708",
       "product_id": "P103",
       "product_name": "FitPulse Smart Watch v2",
       "source": "ShopPulse",
@@ -42943,10 +43094,10 @@
         "Safety stock: ceil(1.65 * sqrt(6) * 0.5) = 3 units.",
         "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 25 units."
       ],
-      "created_at": "2026-11-04T17:40:01.635822Z"
+      "created_at": "2026-11-04T20:01:48.348774Z"
     },
     {
-      "recommendation_id": "REC-PY-SH-P101-1793794201",
+      "recommendation_id": "REC-PY-SH-P101-1793802708",
       "product_id": "P101",
       "product_name": "SoundPulse Pro Wireless Headphones",
       "source": "ShopPulse",
@@ -42970,10 +43121,10 @@
         "Safety stock: ceil(1.65 * sqrt(5) * 0.5) = 2 units.",
         "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 20 units."
       ],
-      "created_at": "2026-11-04T17:40:01.635822Z"
+      "created_at": "2026-11-04T20:01:48.348774Z"
     },
     {
-      "recommendation_id": "REC-PY-SH-P102-1793794201",
+      "recommendation_id": "REC-PY-SH-P102-1793802708",
       "product_id": "P102",
       "product_name": "BoomBox X Portable Bluetooth Speaker",
       "source": "ShopPulse",
@@ -42997,10 +43148,10 @@
         "Safety stock: ceil(1.65 * sqrt(4) * 0.5) = 2 units.",
         "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 15 units."
       ],
-      "created_at": "2026-11-04T17:40:01.635822Z"
+      "created_at": "2026-11-04T20:01:48.348774Z"
     },
     {
-      "recommendation_id": "REC-PY-SH-P104-1793794201",
+      "recommendation_id": "REC-PY-SH-P104-1793802708",
       "product_id": "P104",
       "product_name": "Precision Ergonomic Gaming Mouse",
       "source": "ShopPulse",
@@ -43024,10 +43175,146 @@
         "Safety stock: ceil(1.65 * sqrt(3) * 0.5) = 2 units.",
         "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 10 units."
       ],
-      "created_at": "2026-11-04T17:40:01.635822Z"
+      "created_at": "2026-11-04T20:01:48.348774Z"
+    },
+    {
+      "recommendation_id": "REC-PY-TE-TM-PROD-102-1793802708",
+      "product_id": "TM-PROD-102",
+      "product_name": "HyperView 27\" 4K Gaming Monitor",
+      "source": "TechMart",
+      "category": "Displays",
+      "current_stock": 18,
+      "stock_data_source": "DEMO_ESTIMATED",
+      "supplier_lead_time_days": 6,
+      "daily_forecast_rate": 0,
+      "expected_demand_lead_time": 0,
+      "safety_stock": 3,
+      "reorder_point": 3,
+      "suggested_reorder_qty": 0,
+      "stockout_risk_level": "LOW",
+      "stockout_risk_percentage": 5,
+      "urgency": "ADEQUATE",
+      "explanation": "Inventory position is healthy (18 units vs ROP 3 units). Adequate stock for current forecast. No reorder needed.",
+      "assumptions": [
+        "Inventory stock is DEMO_ESTIMATED baseline dynamically adjusted by canonical sales events (not live warehouse ERP).",
+        "Supplier lead time: 6 calendar days based on standard supplier catalog agreement.",
+        "Target service level: 95% (standard normal Z-factor = 1.65).",
+        "Safety stock: ceil(1.65 * sqrt(6) * 0.5) = 3 units.",
+        "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 10 units."
+      ],
+      "created_at": "2026-11-04T20:01:48.348774Z"
+    },
+    {
+      "recommendation_id": "REC-PY-TE-TM-PROD-103-1793802708",
+      "product_id": "TM-PROD-103",
+      "product_name": "PulseBeat ANC Wireless Headphones",
+      "source": "TechMart",
+      "category": "Audio",
+      "current_stock": 35,
+      "stock_data_source": "DEMO_ESTIMATED",
+      "supplier_lead_time_days": 4,
+      "daily_forecast_rate": 0,
+      "expected_demand_lead_time": 0,
+      "safety_stock": 2,
+      "reorder_point": 2,
+      "suggested_reorder_qty": 0,
+      "stockout_risk_level": "LOW",
+      "stockout_risk_percentage": 5,
+      "urgency": "ADEQUATE",
+      "explanation": "Inventory position is healthy (35 units vs ROP 2 units). Adequate stock for current forecast. No reorder needed.",
+      "assumptions": [
+        "Inventory stock is DEMO_ESTIMATED baseline dynamically adjusted by canonical sales events (not live warehouse ERP).",
+        "Supplier lead time: 4 calendar days based on standard supplier catalog agreement.",
+        "Target service level: 95% (standard normal Z-factor = 1.65).",
+        "Safety stock: ceil(1.65 * sqrt(4) * 0.5) = 2 units.",
+        "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 20 units."
+      ],
+      "created_at": "2026-11-04T20:01:48.348774Z"
+    },
+    {
+      "recommendation_id": "REC-PY-TE-TM-PROD-105-1793802708",
+      "product_id": "TM-PROD-105",
+      "product_name": "Apex Mechanical RGB Keyboard",
+      "source": "TechMart",
+      "category": "Peripherals",
+      "current_stock": 22,
+      "stock_data_source": "DEMO_ESTIMATED",
+      "supplier_lead_time_days": 5,
+      "daily_forecast_rate": 0,
+      "expected_demand_lead_time": 0,
+      "safety_stock": 2,
+      "reorder_point": 2,
+      "suggested_reorder_qty": 0,
+      "stockout_risk_level": "LOW",
+      "stockout_risk_percentage": 5,
+      "urgency": "ADEQUATE",
+      "explanation": "Inventory position is healthy (22 units vs ROP 2 units). Adequate stock for current forecast. No reorder needed.",
+      "assumptions": [
+        "Inventory stock is DEMO_ESTIMATED baseline dynamically adjusted by canonical sales events (not live warehouse ERP).",
+        "Supplier lead time: 5 calendar days based on standard supplier catalog agreement.",
+        "Target service level: 95% (standard normal Z-factor = 1.65).",
+        "Safety stock: ceil(1.65 * sqrt(5) * 0.5) = 2 units.",
+        "Review period cycle stock: 7 days (0.0 units). Minimum order quantity: 15 units."
+      ],
+      "created_at": "2026-11-04T20:01:48.348774Z"
     }
   ],
   "pipeline_audit": [
+    {
+      "audit_id": "AUD-mwgrxxfv-971",
+      "timestamp": "2026-11-14T19:03:56.299Z",
+      "source": "TechMart",
+      "stage": "VALIDATION",
+      "status": "REJECTED",
+      "event_type": "ORDER_CREATED",
+      "error_details": [
+        "Field \"units\" cannot be negative (received -10)",
+        "Field \"net_value\" cannot be negative (received -50000)"
+      ],
+      "correlation_id": "INGEST"
+    },
+    {
+      "audit_id": "AUD-mwgrxxfb-763",
+      "timestamp": "2026-11-14T19:03:56.279Z",
+      "source": "MaliciousUnknownStore",
+      "stage": "VALIDATION",
+      "status": "REJECTED",
+      "event_type": "ORDER_CREATED",
+      "error_details": [
+        "Unsupported source \"MaliciousUnknownStore\". Allowed: ShopPulse, TechMart"
+      ],
+      "correlation_id": "INGEST"
+    },
+    {
+      "audit_id": "AUD-mwgrxxeq-878",
+      "timestamp": "2026-11-14T19:03:56.258Z",
+      "source": "ShopPulse",
+      "stage": "VALIDATION",
+      "status": "REJECTED",
+      "event_type": "INVALID_NON_EXISTENT_TYPE_123",
+      "error_details": [
+        "Unsupported event_type \"INVALID_NON_EXISTENT_TYPE_123\""
+      ],
+      "correlation_id": "INGEST"
+    },
+    {
+      "audit_id": "AUD-mw2jln5g-517",
+      "timestamp": "2026-11-04T20:01:39.700Z",
+      "source": "TechMart",
+      "stage": "INGESTION",
+      "status": "ACCEPTED",
+      "event_type": "PAGE_VIEW",
+      "correlation_id": "REQ-mw2jln4m"
+    },
+    {
+      "audit_id": "AUD-mw2jlj6e-880",
+      "timestamp": "2026-11-04T20:01:34.550Z",
+      "source": "ShopPulse",
+      "stage": "INGESTION",
+      "status": "ACCEPTED",
+      "event_type": "PAGE_VIEW",
+      "correlation_id": "REQ-mw2jlj5g"
+    },
     {
       "audit_id": "AUD-mw2j9998-194",
       "timestamp": "2026-11-04T19:52:01.820Z",
@@ -44722,40 +45009,40 @@
   ],
   "pipeline_counters": {
     "ShopPulse": {
-      "total_processed": 56,
-      "records_accepted": 21,
-      "records_rejected": 35,
-      "records_deduplicated": 0,
-      "validation_errors": 35,
-      "last_successful_ingestion": "2026-11-04T19:40:46.125Z",
-      "last_failed_ingestion": "2026-11-04T19:52:01.780Z"
-    },
-    "ALL": {
-      "total_processed": 149,
-      "records_accepted": 43,
-      "records_rejected": 105,
-      "records_deduplicated": 1,
-      "validation_errors": 105,
-      "last_successful_ingestion": "2026-11-04T19:40:46.125Z",
-      "last_failed_ingestion": "2026-11-04T19:52:01.820Z"
-    },
-    "MaliciousUnknownStore": {
-      "total_processed": 35,
-      "records_accepted": 0,
-      "records_rejected": 35,
-      "records_deduplicated": 0,
-      "validation_errors": 35,
-      "last_successful_ingestion": null,
-      "last_failed_ingestion": "2026-11-04T19:52:01.801Z"
-    },
-    "TechMart": {
       "total_processed": 58,
       "records_accepted": 22,
-      "records_rejected": 35,
+      "records_rejected": 36,
+      "records_deduplicated": 0,
+      "validation_errors": 36,
+      "last_successful_ingestion": "2026-11-04T20:01:34.550Z",
+      "last_failed_ingestion": "2026-11-14T19:03:56.258Z"
+    },
+    "ALL": {
+      "total_processed": 154,
+      "records_accepted": 45,
+      "records_rejected": 108,
       "records_deduplicated": 1,
-      "validation_errors": 35,
-      "last_successful_ingestion": "2026-11-04T19:18:28.239Z",
-      "last_failed_ingestion": "2026-11-04T19:52:01.820Z"
+      "validation_errors": 108,
+      "last_successful_ingestion": "2026-11-04T20:01:39.700Z",
+      "last_failed_ingestion": "2026-11-14T19:03:56.299Z"
+    },
+    "MaliciousUnknownStore": {
+      "total_processed": 36,
+      "records_accepted": 0,
+      "records_rejected": 36,
+      "records_deduplicated": 0,
+      "validation_errors": 36,
+      "last_successful_ingestion": null,
+      "last_failed_ingestion": "2026-11-14T19:03:56.279Z"
+    },
+    "TechMart": {
+      "total_processed": 60,
+      "records_accepted": 23,
+      "records_rejected": 36,
+      "records_deduplicated": 1,
+      "validation_errors": 36,
+      "last_successful_ingestion": "2026-11-04T20:01:39.700Z",
+      "last_failed_ingestion": "2026-11-14T19:03:56.299Z"
     }
   },
   "scenarios": []
