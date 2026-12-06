@@ -1,6 +1,7 @@
 import { db } from '../models/database.js';
-import { CanonicalEvent } from '../models/types.js';
+import { CanonicalEvent, DataTrustScoreReport } from '../models/types.js';
 import { BenchmarkService } from './benchmarkService.js';
+import { DataTrustService } from './dataTrustService.js';
 import { ProfitabilityService } from './profitabilityService.js';
 
 export interface ExecutiveReportData {
@@ -49,6 +50,7 @@ export interface ExecutiveReportData {
     evidence: string;
     recommended_action: string;
   }[];
+  data_trust_score?: DataTrustScoreReport;
   integrity_disclaimer: string;
 }
 
@@ -68,15 +70,21 @@ export class ReportService {
       events = events.filter((e) => e.source === params.source);
     }
 
-    // 1. Executive Summary KPIs
+    // 1. Executive Summary KPIs (deduplicated by order_id cleanly)
     let grossRev = 0;
     let cancelledRev = 0;
     let totalOrders = 0;
     let cancelledOrders = 0;
+    const seenOrderIds = new Set<string>();
+    const seenCancelledIds = new Set<string>();
     const productSalesMap = new Map<string, { name: string; category: string; rev: number; units: number }>();
 
     for (const evt of events) {
       if (evt.event_type === 'ORDER_CREATED' || evt.event_type === 'CHECKOUT_COMPLETED') {
+        const orderKey = evt.order_id ? `${evt.source}:${evt.order_id}` : evt.event_id;
+        if (seenOrderIds.has(orderKey)) continue;
+        seenOrderIds.add(orderKey);
+
         totalOrders++;
         const val = Number(evt.total_amount) || 0;
         grossRev += val;
@@ -94,6 +102,10 @@ export class ReportService {
           p.units += units;
         }
       } else if (evt.event_type === 'ORDER_CANCELLED') {
+        const cancelKey = evt.order_id ? `${evt.source}:${evt.order_id}` : evt.event_id;
+        if (seenCancelledIds.has(cancelKey)) continue;
+        seenCancelledIds.add(cancelKey);
+
         cancelledOrders++;
         cancelledRev += Number(evt.total_amount) || 0;
       }
@@ -181,10 +193,12 @@ export class ReportService {
         priority: 'MEDIUM',
         category: 'Merchandising',
         title: `Promote Top Driver "${sortedProducts[0].product_name}"`,
-        evidence: `Top SKU generated $${sortedProducts[0].gross_revenue.toFixed(2)} (${sortedProducts[0].units_sold} units), leading catalog sales volume.`,
+        evidence: `Top SKU generated ₹${sortedProducts[0].gross_revenue.toFixed(2)} (${sortedProducts[0].units_sold} units), leading catalog sales volume.`,
         recommended_action: 'Consider featured home page placement and bundle promotions with complementary accessories.'
       });
     }
+
+    const trustScore = DataTrustService.computeTrustScore(params.source);
 
     return {
       report_id: `REP-EXEC-${Date.now().toString(36).toUpperCase()}`,
@@ -224,6 +238,7 @@ export class ReportService {
         data_freshness_status: totalIngested > 0 ? 'LIVE_STREAMING' : 'IDLE'
       },
       evidenced_recommendations: recommendations,
+      data_trust_score: trustScore,
       integrity_disclaimer:
         'This report is computed exclusively from stored canonical events and audited inventory telemetry. Products without cost metadata are excluded from profit aggregations. No synthetic figures or fabricated metrics have been substituted.'
     };
@@ -244,7 +259,7 @@ export class ReportService {
 
     if (section === 'products') {
       const report = this.generateExecutiveReport({ source });
-      const headers = ['Product ID', 'Product Name', 'Category', 'Units Sold', 'Gross Revenue ($)'];
+      const headers = ['Product ID', 'Product Name', 'Category', 'Units Sold', 'Gross Revenue (₹)'];
       const rows = report.top_products.map((p) => [
         escape(p.product_id),
         escape(p.product_name),
@@ -273,7 +288,7 @@ export class ReportService {
 
     if (section === 'profitability') {
       const prof = ProfitabilityService.getProfitabilityAnalytics(source);
-      const headers = ['Product ID', 'Product Name', 'Category', 'Units Sold', 'Gross Revenue ($)', 'Gross Profit ($)', 'Gross Margin (%)', 'Cost Coverage'];
+      const headers = ['Product ID', 'Product Name', 'Category', 'Units Sold', 'Gross Revenue (₹)', 'Gross Profit (₹)', 'Gross Margin (%)', 'Cost Coverage'];
       const rows = prof.products.map((p: any) => [
         escape(p.product_id),
         escape(p.product_name),
@@ -291,12 +306,12 @@ export class ReportService {
     const report = this.generateExecutiveReport({ source });
     const headers = ['Metric Dimension', 'Value', 'Source Filter', 'Audit Notes'];
     const rows = [
-      [escape('Gross Revenue ($)'), escape(report.executive_summary.total_gross_revenue), escape(report.reporting_period.source), escape('Sum of all ORDER_CREATED & CHECKOUT_COMPLETED')],
-      [escape('Net Revenue ($)'), escape(report.executive_summary.net_revenue), escape(report.reporting_period.source), escape('Gross Revenue minus ORDER_CANCELLED')],
+      [escape('Gross Revenue (₹)'), escape(report.executive_summary.total_gross_revenue), escape(report.reporting_period.source), escape('Sum of all ORDER_CREATED & CHECKOUT_COMPLETED')],
+      [escape('Net Revenue (₹)'), escape(report.executive_summary.net_revenue), escape(report.reporting_period.source), escape('Gross Revenue minus ORDER_CANCELLED')],
       [escape('Total Orders Placed'), escape(report.executive_summary.total_orders_placed), escape(report.reporting_period.source), escape('Active purchase events')],
       [escape('Cancelled Orders'), escape(report.executive_summary.cancelled_orders), escape(report.reporting_period.source), escape('Reconciled order cancellations')],
       [escape('Cancellation Rate (%)'), escape(`${report.executive_summary.cancellation_rate_pct}%`), escape(report.reporting_period.source), escape('Cancelled / Total Placed')],
-      [escape('Average Order Value ($)'), escape(report.executive_summary.average_order_value), escape(report.reporting_period.source), escape('Gross Revenue / Orders')]
+      [escape('Average Order Value (₹)'), escape(report.executive_summary.average_order_value), escape(report.reporting_period.source), escape('Gross Revenue / Orders')]
     ];
     return [headers.join(','), ...rows.map((r: any) => r.join(','))].join('\n');
   }

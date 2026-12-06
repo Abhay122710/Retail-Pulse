@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { db } from '../models/database.js';
+import { DataTrustService } from '../services/dataTrustService.js';
 import { PredictiveController } from './predictive.controller.js';
 
 export class PipelineController {
@@ -142,17 +143,24 @@ export class PipelineController {
         }
       } catch {}
 
+      const trustReport = DataTrustService.computeTrustScore(sourceFilter);
+
       res.status(200).json({
         success: true,
         timestamp: new Date().toISOString(),
         sources: filteredSources,
         data_quality: {
-          overall_quality_score: overallQualityScore,
+          overall_quality_score: trustReport.overall_score,
+          legacy_quality_score: overallQualityScore,
+          grade: trustReport.grade,
           completeness_score: Math.round(avgCompleteness * 10) / 10,
           schema_compliance_score: complianceScore,
           field_completeness: fieldCompleteness,
-          validation_failure_summary: Object.values(errorMap)
+          validation_failure_summary: Object.values(errorMap),
+          trust_dimensions: trustReport.dimensions,
+          by_source: trustReport.by_source
         },
+        data_trust_score: trustReport,
         pipeline_counters: globalCounters,
         recent_activity: auditLog.slice(0, 50),
         system_health: {

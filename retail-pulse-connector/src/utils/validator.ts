@@ -58,11 +58,15 @@ export class SchemaValidator {
       errors.push(`Unsupported event_type "${payload.event_type}"`);
     }
 
-    // 3. Timestamp Validation
+    // 3. Timestamp Validation (format, retention floor, and future clock-skew limit)
     if (payload.timestamp !== undefined && payload.timestamp !== null) {
       const parsed = Date.parse(payload.timestamp);
       if (isNaN(parsed)) {
         errors.push(`Invalid timestamp format "${payload.timestamp}". Expected ISO-8601 string`);
+      } else if (parsed > Date.now() + 5 * 60 * 1000) {
+        errors.push(`Timestamp "${payload.timestamp}" cannot be more than 5 minutes in the future`);
+      } else if (parsed < Date.UTC(2020, 0, 1)) {
+        errors.push(`Timestamp "${payload.timestamp}" predates minimum supported window (2020-01-01)`);
       }
     }
 
@@ -120,6 +124,21 @@ export class SchemaValidator {
       const hasOrderId = payload.order_id || payload.transaction_id;
       if (!hasOrderId) {
         errors.push('Event "ORDER_CREATED" requires an "order_id" or "transaction_id"');
+      }
+      if (typeof payload.quantity === 'number' && payload.quantity <= 0) {
+        errors.push('Field "quantity" on ORDER_CREATED must be greater than zero');
+      }
+      if (typeof payload.units === 'number' && payload.units <= 0) {
+        errors.push('Field "units" on ORDER_CREATED must be greater than zero');
+      }
+      if (typeof payload.unit_price === 'number' && payload.unit_price <= 0) {
+        errors.push('Field "unit_price" on ORDER_CREATED must be greater than zero');
+      }
+      if (typeof payload.total_amount === 'number' && payload.total_amount <= 0) {
+        errors.push('Field "total_amount" on ORDER_CREATED must be greater than zero');
+      }
+      if (typeof payload.net_value === 'number' && payload.net_value <= 0) {
+        errors.push('Field "net_value" on ORDER_CREATED must be greater than zero');
       }
     }
 

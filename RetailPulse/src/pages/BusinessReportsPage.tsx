@@ -11,8 +11,9 @@ import {
 } from 'lucide-react';
 
 export const BusinessReportsPage: React.FC = () => {
-  const { selectedSource, selectSource } = useDashboard();
+  const { selectedSource, selectSource, trustScoreReport } = useDashboard();
   const [dateRange, setDateRange] = useState<'7d' | '30d' | 'all'>('30d');
+  const trust = trustScoreReport || unifiedDataStore.getDataTrustScore(selectedSource);
 
   const metrics = unifiedDataStore.getSummaryMetrics(selectedSource, dateRange);
 
@@ -130,7 +131,7 @@ export const BusinessReportsPage: React.FC = () => {
               RetailPulse Performance Audit
             </div>
             <div className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-              Scope: <strong>{selectedSource === 'ALL SOURCES' ? 'Combined (ShopPulse + TechMart)' : selectedSource}</strong> • Period: <strong>{dateRange === '7d' ? 'Last 7 Days' : dateRange === '30d' ? 'Last 30 Days' : 'All Recorded History'}</strong>
+              Scope: <strong>{selectedSource === 'ALL SOURCES' ? 'Combined (ShopPulse + TechMart)' : selectedSource}</strong> • Period: <strong>{dateRange === '7d' ? 'Last 7 Days' : dateRange === '30d' ? 'Last 30 Days' : 'All Recorded History'}</strong> • Data Trust: <strong>{trust.overall_score}/100 ({trust.grade})</strong>
             </div>
           </div>
           <div className="text-left sm:text-right text-xs text-neutral-400">

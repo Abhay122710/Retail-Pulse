@@ -16,8 +16,13 @@ export const SettingsPage: React.FC = () => {
   const { 
     isConnectorConnected, 
     lastUpdatedText, 
-    sendTestEvent
+    sendTestEvent,
+    trustScoreReport,
+    selectedSource
   } = useDashboard();
+
+  const trust = trustScoreReport || unifiedDataStore.getDataTrustScore(selectedSource);
+  const liveForecast = unifiedDataStore.getForecast(selectedSource, 7);
 
   const [generatingStore, setGeneratingStore] = useState<'ShopPulse' | 'TechMart'>('ShopPulse');
   const [isGenerating, setIsGenerating] = useState(false);
@@ -114,7 +119,7 @@ export const SettingsPage: React.FC = () => {
           </div>
           <div className="pt-3 border-t border-neutral-200/60 dark:border-white/10 text-xs text-neutral-600 dark:text-neutral-400 flex justify-between items-center">
             <span>Latency: <strong>&lt; 5ms</strong></span>
-            <span className="text-emerald-600 dark:text-emerald-400 font-bold">100% Operational</span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-bold">Trust {trust.overall_score}/100 ({trust.grade})</span>
           </div>
         </div>
 
@@ -153,7 +158,7 @@ export const SettingsPage: React.FC = () => {
                 Analytics Engine
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300">
-                Ridge + ETS
+                {isConnectorConnected ? 'Python ML (ETS)' : 'Client OLS+ETS'}
               </span>
             </div>
             <div className="flex items-center gap-3 mb-2">
@@ -167,8 +172,12 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
           <div className="pt-3 border-t border-neutral-200/60 dark:border-white/10 text-xs text-neutral-600 dark:text-neutral-400 flex justify-between items-center">
-            <span>Model MAPE: <strong>6.4%</strong></span>
-            <span className="text-emerald-600 dark:text-emerald-400 font-bold">Verified</span>
+            <span>
+              {liveForecast.mape !== null
+                ? <>Model MAPE: <strong>{liveForecast.mape}%</strong></>
+                : <>Model sMAPE: <strong>{liveForecast.smape}%</strong></>}
+            </span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-bold">Evaluated</span>
           </div>
         </div>
 

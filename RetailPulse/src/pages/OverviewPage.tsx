@@ -26,6 +26,7 @@ export const OverviewPage: React.FC = () => {
     selectSource, 
     setActiveTab, 
     lastUpdatedText,
+    backendInventory,
     theme 
   } = useDashboard();
 
@@ -359,13 +360,20 @@ export const OverviewPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                {metrics.topProducts.map((prod, idx) => (
+                {metrics.topProducts.map((prod, idx) => {
+                  const invMatch = backendInventory.find(
+                    (i: any) => i.product_id === prod.id || i.product_name === prod.name
+                  );
+                  const stockNote = invMatch
+                    ? ` • Stock: ${invMatch.current_stock ?? 'N/A'} (${invMatch.stockout_risk_level})`
+                    : '';
+                  return (
                   <tr key={prod.id + idx} className="hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors">
                     <td className="py-2.5 pr-2">
                       <div className="font-semibold text-neutral-900 dark:text-white truncate max-w-[200px]" title={prod.name}>
                         {prod.name}
                       </div>
-                      <div className="text-[10px] text-neutral-400">{prod.category}</div>
+                      <div className="text-[10px] text-neutral-400">{prod.category}{stockNote}</div>
                     </td>
                     <td className="py-2.5 pr-2">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -383,7 +391,8 @@ export const OverviewPage: React.FC = () => {
                       ₹{prod.revenue.toLocaleString('en-IN')}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

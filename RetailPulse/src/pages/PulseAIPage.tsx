@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDashboard } from '../context/DashboardContext';
 import { unifiedDataStore } from '../services/dataStore';
+import { retailPulseApiService } from '../services/retailPulseApiService';
 import {
   Sparkles,
   RefreshCw,
@@ -8,38 +9,57 @@ import {
 } from 'lucide-react';
 
 export const PulseAIPage: React.FC = () => {
-  const { selectedSource, selectSource } = useDashboard();
+  const { selectedSource, selectSource, isConnectorConnected, backendAnomalies } = useDashboard();
   const [dateRange, setDateRange] = useState<'7d' | '30d' | 'all'>('30d');
   const [generating, setGenerating] = useState(false);
 
-  const [insights, setInsights] = useState(() => 
+  const [insights, setInsights] = useState(() =>
     unifiedDataStore.getAIInsights(selectedSource, dateRange)
   );
 
-  const handleRefreshInsights = () => {
+  useEffect(() => {
+    const base = unifiedDataStore.getAIInsights(selectedSource, dateRange);
+    if (backendAnomalies.length > 0) {
+      const topAnom = backendAnomalies[0];
+      base.sections.evidenceFromData.keyDrivers = [
+        ...base.sections.evidenceFromData.keyDrivers.slice(0, 2),
+        `Live ML Anomaly Alert (${topAnom.metric}): ${topAnom.explanation}`
+      ];
+    }
+    setInsights(base);
+  }, [selectedSource, dateRange, backendAnomalies]);
+
+  const handleRefreshInsights = async () => {
     setGenerating(true);
-    setTimeout(() => {
+    try {
       const fresh = unifiedDataStore.getAIInsights(selectedSource, dateRange);
+      if (isConnectorConnected) {
+        const aiResp = await retailPulseApiService.askPulseAI(
+          `Provide an executive summary including anomalies and revenue drivers for ${selectedSource}`,
+          selectedSource
+        );
+        const summaryTxt = (aiResp as any)?.answer || aiResp?.data?.answer || aiResp?.data?.response;
+        if (summaryTxt) {
+          fresh.sections.whatHappened.summary = `${summaryTxt}`;
+        }
+      }
       setInsights(fresh);
+    } finally {
       setGenerating(false);
-    }, 400);
+    }
   };
 
   const handleSourceChange = (src: any) => {
     selectSource(src);
-    const updated = unifiedDataStore.getAIInsights(src, dateRange);
-    setInsights(updated);
   };
 
   const handleRangeChange = (range: '7d' | '30d' | 'all') => {
     setDateRange(range);
-    const updated = unifiedDataStore.getAIInsights(selectedSource, range);
-    setInsights(updated);
   };
 
   return (
     <div className="space-y-6 sm:space-y-8 animate-fadeIn pb-12">
-      
+
       {/* 1. Toolbar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -64,11 +84,10 @@ export const PulseAIPage: React.FC = () => {
               <button
                 key={store}
                 onClick={() => handleSourceChange(store)}
-                className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer ${
-                  selectedSource === store
+                className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer ${selectedSource === store
                     ? 'bg-white dark:bg-white/15 text-neutral-900 dark:text-white shadow-2xs font-bold'
                     : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 {store === 'ALL SOURCES' ? 'All Stores' : store}
               </button>
@@ -81,11 +100,10 @@ export const PulseAIPage: React.FC = () => {
               <button
                 key={range}
                 onClick={() => handleRangeChange(range)}
-                className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer uppercase ${
-                  dateRange === range
+                className={`px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer uppercase ${dateRange === range
                     ? 'bg-neutral-900 text-white dark:bg-white dark:text-black shadow-2xs font-bold'
                     : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 {range === '7d' ? '7 Days' : range === '30d' ? '30 Days' : 'All Time'}
               </button>
@@ -106,7 +124,7 @@ export const PulseAIPage: React.FC = () => {
 
       {/* 2. Structured Insights Document */}
       <div className="space-y-6">
-        
+
         {/* Section 1: What Happened */}
         <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-neutral-900/60 border border-neutral-200/80 dark:border-white/10 shadow-xs space-y-4">
           <div className="flex items-center gap-2.5">
@@ -226,8 +244,8 @@ export const PulseAIPage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {insights.sections.suggestedActions.recommendations.map((rec, i) => (
-              <div 
-                key={i} 
+              <div
+                key={i}
                 className="p-5 rounded-2xl bg-neutral-50 dark:bg-white/5 border border-neutral-200/60 dark:border-white/10 flex flex-col justify-between space-y-3"
               >
                 <div className="space-y-2">
@@ -235,11 +253,10 @@ export const PulseAIPage: React.FC = () => {
                     <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                       {rec.category}
                     </span>
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      rec.urgency === 'HIGH'
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${rec.urgency === 'HIGH'
                         ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
                         : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                    }`}>
+                      }`}>
                       {rec.urgency} URGENCY
                     </span>
                   </div>

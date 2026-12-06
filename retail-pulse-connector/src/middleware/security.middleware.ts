@@ -44,7 +44,7 @@ export function createRateLimiter(options: RateLimitOptions = {}) {
   const skipInTests = options.skipInTests ?? (process.env.NODE_ENV === 'test');
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    if (skipInTests && (req.headers['x-test-rate-limit-bypass'] || process.env.NODE_ENV === 'test')) {
+    if (skipInTests && process.env.NODE_ENV === 'test') {
       return next();
     }
 

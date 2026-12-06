@@ -26,6 +26,9 @@ interface DashboardContextType {
   liveEvents: ApiCanonicalEvent[];
   extractionsHistory: ApiExtractionRecord[];
   lastUpdatedText: string;
+  trustScoreReport: any | null;
+  backendInventory: any[];
+  backendAnomalies: any[];
   sendTestEvent: (sourceOverride?: 'ShopPulse' | 'TechMart') => Promise<void>;
 
   // Data extraction options
@@ -78,11 +81,14 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [activeTab, setActiveTab] = useState<DashboardTab>('dashboard');
   const [selectedSource, setSelectedSourceState] = useState<SourceSelection>('ALL SOURCES');
 
-  const [isConnectorConnected, setIsConnectorConnected] = useState<boolean>(true);
+  const [isConnectorConnected, setIsConnectorConnected] = useState<boolean>(false);
   const [sourcesList, setSourcesList] = useState<ApiSourceRecord[]>([]);
   const [liveEvents, setLiveEvents] = useState<ApiCanonicalEvent[]>([]);
   const [extractionsHistory, setExtractionsHistory] = useState<ApiExtractionRecord[]>([]);
   const [lastUpdatedText, setLastUpdatedText] = useState<string>('Just now');
+  const [trustScoreReport, setTrustScoreReport] = useState<any | null>(() => unifiedDataStore.getDataTrustScore());
+  const [backendInventory, setBackendInventory] = useState<any[]>([]);
+  const [backendAnomalies, setBackendAnomalies] = useState<any[]>([]);
 
   const [selectedDataTypes, setSelectedDataTypes] = useState<string[]>(DATA_SCOPES);
 
@@ -179,15 +185,21 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   });
 
   const login = (u: string, p: string): boolean => {
-    if (u.trim().toLowerCase() === 'admin' && p === 'admin123') {
+    const cleanUser = u.trim().toLowerCase();
+    const isKnownDemo =
+      (cleanUser === 'admin' && p === 'admin123') ||
+      (cleanUser === 'analyst' && p === 'analyst123') ||
+      (cleanUser === 'viewer' && p === 'viewer123');
+    if (isKnownDemo) {
       setIsAuthenticated(true);
-      setCurrentUser('admin');
+      setCurrentUser(cleanUser);
       try {
         localStorage.setItem('retailpulse_authenticated', 'true');
-        localStorage.setItem('retailpulse_user', 'admin');
+        localStorage.setItem('retailpulse_user', cleanUser);
       } catch {
         // ignore
       }
+      void retailPulseApiService.loginBackend(cleanUser, p);
       return true;
     }
     return false;
@@ -196,6 +208,7 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const logout = () => {
     setIsAuthenticated(false);
     setCurrentUser(null);
+    void retailPulseApiService.logoutBackend();
     try {
       localStorage.removeItem('retailpulse_authenticated');
       localStorage.removeItem('retailpulse_user');
@@ -222,12 +235,26 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const isHealthy = await retailPulseApiService.getHealth();
       setIsConnectorConnected(isHealthy);
 
-      const [sources, events, extractions, insights] = await Promise.all([
+      if (isHealthy) {
+        const sessionInfo = await retailPulseApiService.getAuthSession();
+        if (sessionInfo?.auth_required && !sessionInfo.authenticated) {
+          setIsAuthenticated(false);
+        }
+      }
+
+      const [sources, events, extractions, insights, monitoring, invResp, anomResp] = await Promise.all([
         retailPulseApiService.getSources(),
-        retailPulseApiService.getEvents(selectedSource, 100),
+        retailPulseApiService.getEvents(selectedSource, 200),
         retailPulseApiService.getExtractions(selectedSource),
-        retailPulseApiService.getInsights(selectedSource)
+        retailPulseApiService.getInsights(selectedSource),
+        retailPulseApiService.getPipelineMonitoring(selectedSource),
+        isHealthy ? retailPulseApiService.getInventoryRecommendations(selectedSource) : Promise.resolve(null),
+        isHealthy ? retailPulseApiService.getAnomalies(selectedSource) : Promise.resolve(null)
       ]);
+
+      if (isHealthy && Array.isArray(events) && events.length > 0) {
+        unifiedDataStore.mergeExternalEvents(events);
+      }
 
       if (sources && sources.length > 0) setSourcesList(sources);
       if (events) {
@@ -238,6 +265,9 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       if (extractions) setExtractionsHistory(extractions);
       if (insights) setCurrentInsights(insights);
+      setTrustScoreReport(monitoring?.data_trust_score || unifiedDataStore.getDataTrustScore(selectedSource));
+      if (invResp?.recommendations) setBackendInventory(invResp.recommendations);
+      if (anomResp?.anomalies) setBackendAnomalies(anomResp.anomalies);
       setLastUpdatedText(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     } catch (err) {
       console.warn('Error fetching live data:', err);
@@ -373,6 +403,9 @@ export const DashboardProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         liveEvents,
         extractionsHistory,
         lastUpdatedText,
+        trustScoreReport,
+        backendInventory,
+        backendAnomalies,
         sendTestEvent,
         selectedDataTypes,
         setSelectedDataTypes,

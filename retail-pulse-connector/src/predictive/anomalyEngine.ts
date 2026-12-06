@@ -22,7 +22,10 @@ export class AnomalyEngine {
       'DAILY_REVENUE',
       'ORDER_VOLUME',
       'PRODUCT_DEMAND',
-      'CANCELLATION_RATE'
+      'CANCELLATION_RATE',
+      'TRAFFIC_VOLUME',
+      'CONVERSION_RATE',
+      'EVENT_PATTERN'
     ];
 
     for (const metric of metrics) {
@@ -141,9 +144,30 @@ export class AnomalyEngine {
           explanation = `Unusual drop in ${metricLabel}: observed ${observed} vs 7-day expected baseline of ${Math.round(mean * 10) / 10} (${deviationPct}%). Standard deviation: ${Math.round(stdDev * 10) / 10}.`;
         }
 
+        const confirmedEvidence = [
+          `Date ${targetPoint.date} (${source}): observed ${observed} vs 7-day rolling baseline ${Math.round(mean * 10) / 10} (${deviationPct >= 0 ? '+' : ''}${deviationPct}%).`,
+          `Rolling std dev: ${Math.round(stdDev * 10) / 10}; method: ${detectionMethod}${zScore !== null ? ` (z=${zScore})` : ''}.`,
+          `Observed same-day counts: ${targetPoint.order_count} order(s), ${targetPoint.product_views} product view(s), ${targetPoint.cancelled_orders} cancellation(s).`
+        ];
+        const possibleFactors =
+          metric === 'TRAFFIC_VOLUME'
+            ? [direction === 'SPIKE' ? 'Campaign click surge or concentrated storefront browsing.' : 'Reduced storefront traffic sessions.']
+            : metric === 'CONVERSION_RATE'
+              ? [direction === 'DROP' ? 'Browsing volume increased without proportional checkout completions.' : 'Direct or returning buyer orders outpaced product views.']
+              : metric === 'EVENT_PATTERN'
+                ? ['High add-to-cart actions without completed orders (abandonment spike).']
+                : direction === 'SPIKE'
+                  ? ['High-ticket order batch, promotional bundle checkout, or concentrated order burst.']
+                  : ['Calendar slowdown or higher cancellation drag relative to baseline.'];
+        const recommendedInvestigation = [
+          `Review ${source} canonical events on ${targetPoint.date} across order and browsing logs.`,
+          `Verify stock availability and checkout completion funnel for top active SKUs.`
+        ];
+
         anomalies.push({
           anomaly_id: anomalyId,
           source,
+          affected_storefront: source,
           metric,
           observation_date: targetPoint.date,
           observed_value: observed,
@@ -154,7 +178,10 @@ export class AnomalyEngine {
           severity,
           direction,
           detection_method: detectionMethod,
-          explanation,
+          explanation: `${explanation} Possible factor: ${possibleFactors[0]}`,
+          confirmed_evidence: confirmedEvidence,
+          possible_contributing_factors: possibleFactors,
+          recommended_investigation: recommendedInvestigation,
           acknowledged: false,
           created_at: new Date().toISOString()
         });
@@ -185,6 +212,16 @@ export class AnomalyEngine {
               Math.round(((point.checkout_starts - point.order_count) / point.checkout_starts) * 100)
             )
           : 0;
+      case 'TRAFFIC_VOLUME':
+        return point.product_views + point.cart_additions + point.checkout_starts;
+      case 'CONVERSION_RATE':
+        return point.product_views > 0
+          ? Math.round((point.order_count / point.product_views) * 1000) / 10
+          : 0;
+      case 'EVENT_PATTERN':
+        return point.cart_additions > 0
+          ? Math.max(0, Math.round(((point.cart_additions - Math.min(point.cart_additions, point.order_count)) / point.cart_additions) * 100))
+          : 0;
       default:
         return 0;
     }
@@ -202,6 +239,12 @@ export class AnomalyEngine {
         return 'Cancellation Rate (%)';
       case 'ABANDONMENT_RATE':
         return 'Checkout Abandonment Rate (%)';
+      case 'TRAFFIC_VOLUME':
+        return 'Storefront Traffic Volume';
+      case 'CONVERSION_RATE':
+        return 'View-to-Order Conversion Rate (%)';
+      case 'EVENT_PATTERN':
+        return 'Cart-to-Order Drop-off Pattern (%)';
     }
   }
 }

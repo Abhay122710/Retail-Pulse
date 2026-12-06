@@ -82,6 +82,7 @@ describe('Feature 6: Automated Business Reports Verification', () => {
   });
 
   after(() => {
+    db.loadDatabaseFile(path.resolve(process.cwd(), 'data', 'retail_pulse.json'));
     if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH);
     if (fs.existsSync(`${TEST_DB_PATH}.bak`)) fs.unlinkSync(`${TEST_DB_PATH}.bak`);
   });
@@ -135,7 +136,7 @@ describe('Feature 6: Automated Business Reports Verification', () => {
     assert(res.headers['Content-Disposition'].includes('retailpulse_products_'));
 
     const csvLines = res.bodyData.split('\n');
-    assert.strictEqual(csvLines[0], 'Product ID,Product Name,Category,Units Sold,Gross Revenue ($)');
+    assert.strictEqual(csvLines[0], 'Product ID,Product Name,Category,Units Sold,Gross Revenue (₹)');
 
     // Verify row with quotes and commas was escaped properly ("" inside quotes)
     const escapedRow = csvLines.find((l: string) => l.includes('Wireless, Noise-Cancelling'));

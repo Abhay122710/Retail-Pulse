@@ -38,8 +38,13 @@ export interface ForecastPoint {
 export interface ModelEvaluation {
   mae: number;
   wape: number; // Percentage
+  mape?: number | null;
+  smape?: number;
+  mape_note?: string;
   rmse?: number;
   baseline_mae: number;
+  baseline_mape?: number | null;
+  baseline_smape?: number;
   baseline_rmse?: number;
   improvement_percentage: number;
   train_period: {
@@ -65,6 +70,8 @@ export interface ModelEvaluation {
     mae: number;
     rmse: number;
     wape: number;
+    mape?: number | null;
+    smape?: number;
     improvement_vs_baseline_pct: number;
     status: string;
   }>;
@@ -93,7 +100,8 @@ export interface InventoryItemInfo {
   category: string;
   unit_price: number;
   current_stock: number;
-  stock_data_source: 'DEMO_ESTIMATED' | 'LIVE_CONNECTOR';
+  incoming_replenishment?: number;
+  stock_data_source: 'DEMO_ESTIMATED' | 'LIVE_CONNECTOR' | 'STOCK_UNAVAILABLE';
   supplier_lead_time_days: number;
   min_order_quantity: number;
   target_service_level: number; // e.g. 0.95
@@ -106,13 +114,16 @@ export interface InventoryRecommendation {
   source: string;
   category: string;
   current_stock: number;
-  stock_data_source: 'DEMO_ESTIMATED' | 'LIVE_CONNECTOR';
+  incoming_replenishment?: number;
+  stock_data_source: 'DEMO_ESTIMATED' | 'LIVE_CONNECTOR' | 'STOCK_UNAVAILABLE';
   supplier_lead_time_days: number;
   daily_forecast_rate: number;
   expected_demand_lead_time: number; // LTD
   safety_stock: number; // SS
   reorder_point: number; // ROP
   suggested_reorder_qty: number; // ROQ
+  days_until_stockout?: number | null;
+  data_status?: 'OK' | 'ZERO_DEMAND' | 'STOCK_UNAVAILABLE' | 'INSUFFICIENT_DATA';
   stockout_risk_level: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
   stockout_risk_percentage: number;
   urgency: 'IMMEDIATE' | 'UPCOMING' | 'ADEQUATE';
@@ -126,11 +137,15 @@ export type AnomalyMetric =
   | 'ORDER_VOLUME' 
   | 'PRODUCT_DEMAND' 
   | 'CANCELLATION_RATE' 
-  | 'ABANDONMENT_RATE';
+  | 'ABANDONMENT_RATE'
+  | 'TRAFFIC_VOLUME'
+  | 'CONVERSION_RATE'
+  | 'EVENT_PATTERN';
 
 export interface AnomalyRecord {
   anomaly_id: string;
   source: string;
+  affected_storefront?: string;
   metric: AnomalyMetric;
   observation_date: string;
   observed_value: number;
@@ -142,6 +157,9 @@ export interface AnomalyRecord {
   direction: 'SPIKE' | 'DROP';
   detection_method: 'ROLLING_ZSCORE' | 'PERCENTAGE_DEVIATION';
   explanation: string;
+  confirmed_evidence?: string[];
+  possible_contributing_factors?: string[];
+  recommended_investigation?: string[];
   acknowledged: boolean;
   created_at: string;
 }

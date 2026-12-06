@@ -1,7 +1,23 @@
 import { unifiedDataStore } from './dataStore';
 import type { CanonicalEvent } from './dataStore';
 
-const API_BASE_URL = (import.meta as any).env?.VITE_CONNECTOR_URL || 'http://localhost:5000/api';
+const IS_LOCALHOST = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const API_BASE_URL = (import.meta as any).env?.VITE_CONNECTOR_URL || (IS_LOCALHOST ? 'http://localhost:5000/api' : '');
+const INGESTION_API_KEY = (import.meta as any).env?.VITE_INGESTION_API_KEY || '';
+const TOKEN_STORAGE_KEY = 'retailpulse_session_token_v1';
+
+function getAuthHeaders(includeJson = true): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
+  try {
+    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+  } catch {
+    // ignore storage restriction
+  }
+  if (INGESTION_API_KEY) headers['x-api-key'] = INGESTION_API_KEY;
+  return headers;
+}
 
 export interface ApiCanonicalEvent extends CanonicalEvent {}
 
@@ -27,6 +43,7 @@ export interface ApiExtractionRecord {
 
 export const retailPulseApiService = {
   async getHealth(): Promise<boolean> {
+    if (!API_BASE_URL) return false;
     try {
       const res = await fetch(`${API_BASE_URL}/health`, { signal: AbortSignal.timeout(2000) });
       const data = await res.json();
@@ -36,15 +53,69 @@ export const retailPulseApiService = {
     }
   },
 
-  async getSources(): Promise<ApiSourceRecord[]> {
+  async loginBackend(username: string, password: string): Promise<{ success: boolean; user?: any; token?: string; message?: string }> {
+    if (!API_BASE_URL) return { success: false };
     try {
-      const res = await fetch(`${API_BASE_URL}/sources`, { signal: AbortSignal.timeout(2000) });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.sources && data.sources.length > 0) return data.sources;
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ username, password }),
+        signal: AbortSignal.timeout(3000)
+      });
+      const data = await res.json();
+      if (res.ok && data?.success && data.token) {
+        try {
+          sessionStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+        } catch {}
+        return data;
       }
+      return { success: false, message: data?.message };
     } catch {
-      // fallback
+      return { success: false };
+    }
+  },
+
+  async getAuthSession(): Promise<{ authenticated: boolean; auth_required: boolean; user?: any } | null> {
+    if (!API_BASE_URL) return null;
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/session`, {
+        headers: getAuthHeaders(false),
+        credentials: 'include',
+        signal: AbortSignal.timeout(2000)
+      });
+      if (res.ok) return await res.json();
+    } catch {}
+    return null;
+  },
+
+  async logoutBackend(): Promise<void> {
+    try {
+      if (API_BASE_URL) {
+        await fetch(`${API_BASE_URL}/auth/logout`, {
+          method: 'POST',
+          headers: getAuthHeaders(false),
+          credentials: 'include',
+          signal: AbortSignal.timeout(2000)
+        });
+      }
+    } catch {}
+    try {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    } catch {}
+  },
+
+  async getSources(): Promise<ApiSourceRecord[]> {
+    if (API_BASE_URL) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/sources`, { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2000) });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.sources && data.sources.length > 0) return data.sources;
+        }
+      } catch {
+        // fallback
+      }
     }
 
     const allEvents = unifiedDataStore.getEvents(undefined, 1000);
@@ -72,39 +143,43 @@ export const retailPulseApiService = {
   },
 
   async getEvents(source?: string, limit = 50): Promise<ApiCanonicalEvent[]> {
-    try {
-      const url = new URL(`${API_BASE_URL}/events`);
-      if (source && source !== 'ALL SOURCES' && source !== 'All') {
-        url.searchParams.append('source', source);
-      }
-      url.searchParams.append('limit', limit.toString());
+    if (API_BASE_URL) {
+      try {
+        const url = new URL(`${API_BASE_URL}/events`);
+        if (source && source !== 'ALL SOURCES' && source !== 'All') {
+          url.searchParams.append('source', source);
+        }
+        url.searchParams.append('limit', limit.toString());
 
-      const res = await fetch(url.toString(), { signal: AbortSignal.timeout(2500) });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.events && data.events.length > 0) return data.events;
+        const res = await fetch(url.toString(), { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2500) });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.events && data.events.length > 0) return data.events;
+        }
+      } catch {
+        // fallback
       }
-    } catch {
-      // fallback
     }
 
     return unifiedDataStore.getEvents(source, limit);
   },
 
   async getInsights(source?: string): Promise<any> {
-    try {
-      const url = new URL(`${API_BASE_URL}/insights`);
-      if (source && source !== 'ALL SOURCES' && source !== 'All') {
-        url.searchParams.append('source', source);
-      }
+    if (API_BASE_URL) {
+      try {
+        const url = new URL(`${API_BASE_URL}/insights`);
+        if (source && source !== 'ALL SOURCES' && source !== 'All') {
+          url.searchParams.append('source', source);
+        }
 
-      const res = await fetch(url.toString(), { signal: AbortSignal.timeout(2500) });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.insights) return data.insights;
+        const res = await fetch(url.toString(), { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2500) });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.insights) return data.insights;
+        }
+      } catch {
+        // fallback
       }
-    } catch {
-      // fallback
     }
 
     const m = unifiedDataStore.getSummaryMetrics(source, '30d');
@@ -129,44 +204,49 @@ export const retailPulseApiService = {
   },
 
   async getExtractions(source?: string): Promise<ApiExtractionRecord[]> {
-    try {
-      const url = new URL(`${API_BASE_URL}/extractions`);
-      if (source && source !== 'ALL SOURCES' && source !== 'All') {
-        url.searchParams.append('source', source);
+    if (API_BASE_URL) {
+      try {
+        const url = new URL(`${API_BASE_URL}/extractions`);
+        if (source && source !== 'ALL SOURCES' && source !== 'All') {
+          url.searchParams.append('source', source);
+        }
+        const res = await fetch(url.toString(), { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2000) });
+        if (res.ok) {
+          const data = await res.json();
+          return data.extractions || [];
+        }
+      } catch {
+        // fallback
       }
-      const res = await fetch(url.toString(), { signal: AbortSignal.timeout(2000) });
-      if (res.ok) {
-        const data = await res.json();
-        return data.extractions || [];
-      }
-    } catch {
-      // fallback
     }
     return [];
   },
 
   async runExtraction(source: string, dataTypes: string[]): Promise<ApiExtractionRecord | null> {
-    try {
-      const res = await fetch(`${API_BASE_URL}/extract`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source, data_types: dataTypes })
-      });
-      const data = await res.json();
-      if (data && data.success) {
-        return {
-          extraction_id: data.extraction_id || `EXT-${Date.now().toString(36)}`,
-          source: data.source || source,
-          data_type: dataTypes.join(', '),
-          records_extracted: data.records_extracted || 0,
-          started_at: data.timestamp || new Date().toISOString(),
-          completed_at: data.timestamp || new Date().toISOString(),
-          status: 'SUCCESS',
-          data: data.data
-        };
+    if (API_BASE_URL) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/extract`, {
+          method: 'POST',
+          headers: getAuthHeaders(true),
+          credentials: 'include',
+          body: JSON.stringify({ source, data_types: dataTypes })
+        });
+        const data = await res.json();
+        if (res.ok && data && data.success) {
+          return {
+            extraction_id: data.extraction_id || `EXT-${Date.now().toString(36)}`,
+            source: data.source || source,
+            data_type: dataTypes.join(', '),
+            records_extracted: data.records_extracted || 0,
+            started_at: data.timestamp || new Date().toISOString(),
+            completed_at: data.timestamp || new Date().toISOString(),
+            status: 'SUCCESS',
+            data: data.data
+          };
+        }
+      } catch {
+        // fallback
       }
-    } catch {
-      // fallback
     }
 
     const events = unifiedDataStore.getEvents(source, 200);
@@ -187,22 +267,48 @@ export const retailPulseApiService = {
   },
 
   async sendTestEvent(source: 'ShopPulse' | 'TechMart'): Promise<ApiCanonicalEvent | null> {
-    try {
-      const res = await fetch(`${API_BASE_URL}/test-event`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source }),
-        signal: AbortSignal.timeout(2500)
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.event) return data.event;
+    if (API_BASE_URL) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/test-event`, {
+          method: 'POST',
+          headers: getAuthHeaders(true),
+          credentials: 'include',
+          body: JSON.stringify({ source }),
+          signal: AbortSignal.timeout(2500)
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.event) return data.event;
+        }
+      } catch {
+        // fallback
       }
-    } catch {
-      // fallback
     }
 
-    return unifiedDataStore.generateDemoOrder(source);
+    const demoEvt = unifiedDataStore.generateDemoOrder(source);
+    if (API_BASE_URL) {
+      fetch(`${API_BASE_URL}/events`, {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({
+          event_id: demoEvt.event_id,
+          source: demoEvt.source,
+          event_type: demoEvt.event_type,
+          session_id: demoEvt.session_id,
+          user_id: demoEvt.user_id,
+          product_id: demoEvt.product_id,
+          product_name: demoEvt.product_name,
+          category: demoEvt.category,
+          order_id: demoEvt.order_id,
+          quantity: demoEvt.quantity,
+          unit_price: demoEvt.unit_price,
+          total_amount: demoEvt.total_amount,
+          payment_method: demoEvt.payment_method,
+          timestamp: demoEvt.timestamp
+        })
+      }).catch(() => {});
+    }
+    return demoEvt;
   },
 
   async getForecasts(params: {
@@ -211,27 +317,31 @@ export const retailPulseApiService = {
     horizonDays?: number;
     targetMetric?: 'UNITS' | 'REVENUE';
   }): Promise<{ data: any; engine?: string } | null> {
-    try {
-      const search = new URLSearchParams();
-      if (params.source) search.set('source', params.source);
-      if (params.productId) search.set('productId', params.productId);
-      if (params.horizonDays) search.set('horizonDays', String(params.horizonDays));
-      if (params.targetMetric) search.set('targetMetric', params.targetMetric);
+    if (API_BASE_URL) {
+      try {
+        const search = new URLSearchParams();
+        if (params.source) search.set('source', params.source);
+        if (params.productId) search.set('productId', params.productId);
+        if (params.horizonDays) search.set('horizonDays', String(params.horizonDays));
+        if (params.targetMetric) search.set('targetMetric', params.targetMetric);
 
-      const res = await fetch(`${API_BASE_URL}/predictive/forecasts?${search.toString()}`, {
-        signal: AbortSignal.timeout(2500)
-      });
-      if (res.ok) {
-        return await res.json();
+        const res = await fetch(`${API_BASE_URL}/predictive/forecasts?${search.toString()}`, {
+          headers: getAuthHeaders(false),
+          credentials: 'include',
+          signal: AbortSignal.timeout(2500)
+        });
+        if (res.ok) {
+          return await res.json();
+        }
+      } catch {
+        // fallback
       }
-    } catch {
-      // fallback
     }
 
     const fc = unifiedDataStore.getForecast(params.source, (params.horizonDays as any) || 7);
     return {
       data: fc,
-      engine: 'Ridge-Holt-Winters (Client Resilient)'
+      engine: 'OLS + Day-of-Week Seasonality (Browser Bus)'
     };
   },
 
@@ -285,17 +395,21 @@ export const retailPulseApiService = {
     source?: string,
     _history?: any[]
   ): Promise<{ success: boolean; data?: any; error?: string; message?: string } | null> {
-    try {
-      const res = await fetch(`${API_BASE_URL}/ai/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, source })
-      });
-      if (res.ok) {
-        return await res.json();
+    if (API_BASE_URL) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/ai/chat`, {
+          method: 'POST',
+          headers: getAuthHeaders(true),
+          credentials: 'include',
+          body: JSON.stringify({ query, source }),
+          signal: AbortSignal.timeout(4000)
+        });
+        if (res.ok) {
+          return await res.json();
+        }
+      } catch {
+        // fallback
       }
-    } catch {
-      // fallback
     }
 
     const insights = unifiedDataStore.getAIInsights(source, '30d');
@@ -308,46 +422,87 @@ export const retailPulseApiService = {
     };
   },
 
+  async getInventoryRecommendations(source?: string): Promise<any | null> {
+    if (API_BASE_URL) {
+      try {
+        const url = new URL(`${API_BASE_URL}/predictive/inventory`);
+        if (source && source !== 'ALL SOURCES' && source !== 'All') url.searchParams.set('source', source);
+        const res = await fetch(url.toString(), { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2500) });
+        if (res.ok) return await res.json();
+      } catch {}
+    }
+    return null;
+  },
+
+  async getAnomalies(source?: string): Promise<any | null> {
+    if (API_BASE_URL) {
+      try {
+        const url = new URL(`${API_BASE_URL}/predictive/anomalies`);
+        if (source && source !== 'ALL SOURCES' && source !== 'All') url.searchParams.set('source', source);
+        const res = await fetch(url.toString(), { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2500) });
+        if (res.ok) return await res.json();
+      } catch {}
+    }
+    return null;
+  },
+
   async getBenchmark(): Promise<any | null> {
+    if (API_BASE_URL) {
+      try {
+        const res = await fetch(`${API_BASE_URL}/analytics/benchmark`, { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2500) });
+        if (res.ok) return await res.json();
+      } catch {}
+    }
     const m = unifiedDataStore.getSummaryMetrics('ALL SOURCES', '30d');
     return {
       stores: {
-        ShopPulse: {
-          revenue: m.storeComparison.shoppulse.revenue,
-          orders: m.storeComparison.shoppulse.orders,
-          aov: m.storeComparison.shoppulse.aov
-        },
-        TechMart: {
-          revenue: m.storeComparison.techmart.revenue,
-          orders: m.storeComparison.techmart.orders,
-          aov: m.storeComparison.techmart.aov
-        }
+        ShopPulse: { revenue: m.storeComparison.shoppulse.revenue, orders: m.storeComparison.shoppulse.orders, aov: m.storeComparison.shoppulse.aov },
+        TechMart: { revenue: m.storeComparison.techmart.revenue, orders: m.storeComparison.techmart.orders, aov: m.storeComparison.techmart.aov }
       }
     };
   },
 
-  async getPipelineMonitoring(_source?: string): Promise<any | null> {
-    return { status: 'HEALTHY', active_channels: 2, throughput: '120 ev/s' };
+  async getPipelineMonitoring(source?: string): Promise<any | null> {
+    if (API_BASE_URL) {
+      try {
+        const url = new URL(`${API_BASE_URL}/pipeline/monitoring`);
+        if (source && source !== 'ALL SOURCES' && source !== 'All') url.searchParams.set('source', source);
+        const res = await fetch(url.toString(), { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2500) });
+        if (res.ok) return await res.json();
+      } catch {}
+    }
+    const trust = unifiedDataStore.getDataTrustScore(source);
+    return {
+      success: true,
+      data_trust_score: trust,
+      data_quality: { overall_quality_score: trust.overall_score, grade: trust.grade },
+      system_health: { connector_status: 'BROWSER_BUS', python_ml_status: 'UNAVAILABLE' }
+    };
   },
 
-  async getProfitability(source?: string, _category?: string): Promise<any | null> {
-    const m = unifiedDataStore.getSummaryMetrics(source, '30d');
-    return {
-      gross_revenue: m.totalRevenue,
-      net_margin_pct: 32.4,
-      total_cogs: Math.round(m.totalRevenue * 0.68)
-    };
+  async getProfitability(source?: string, category?: string): Promise<any | null> {
+    if (API_BASE_URL) {
+      try {
+        const url = new URL(`${API_BASE_URL}/analytics/profitability`);
+        if (source && source !== 'ALL SOURCES' && source !== 'All') url.searchParams.set('source', source);
+        if (category) url.searchParams.set('category', category);
+        const res = await fetch(url.toString(), { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2500) });
+        if (res.ok) return await res.json();
+      } catch {}
+    }
+    return null;
   },
 
   async getSegmentation(source?: string): Promise<any | null> {
-    const m = unifiedDataStore.getSummaryMetrics(source, '30d');
-    return {
-      segments: [
-        { name: 'Loyal Repeat', count: Math.round(m.totalOrders * 0.35) },
-        { name: 'High-Ticket Buyers', count: Math.round(m.totalOrders * 0.20) },
-        { name: 'First-Time Shoppers', count: Math.round(m.totalOrders * 0.45) }
-      ]
-    };
+    if (API_BASE_URL) {
+      try {
+        const url = new URL(`${API_BASE_URL}/analytics/segmentation`);
+        if (source && source !== 'ALL SOURCES' && source !== 'All') url.searchParams.set('source', source);
+        const res = await fetch(url.toString(), { headers: getAuthHeaders(false), credentials: 'include', signal: AbortSignal.timeout(2500) });
+        if (res.ok) return await res.json();
+      } catch {}
+    }
+    return null;
   },
 
   async simulateScenario(_params: any): Promise<any> {
@@ -367,16 +522,18 @@ export const retailPulseApiService = {
   },
 
   downloadCsv(filename: string, headers: string[], rows: (string | number)[][]): void {
+    const neutralizeCell = (val: string | number): string => {
+      let str = String(val ?? '');
+      // CWE-1236 CSV formula injection defense
+      if (/^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
     const csvContent = [
-      headers.join(','),
-      ...rows.map(row => 
-        row.map(val => {
-          const str = String(val ?? '');
-          return str.includes(',') || str.includes('"') || str.includes('\n')
-            ? `"${str.replace(/"/g, '""')}"`
-            : str;
-        }).join(',')
-      )
+      headers.map((h) => neutralizeCell(h)).join(','),
+      ...rows.map((row) => row.map((val) => neutralizeCell(val)).join(','))
     ].join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

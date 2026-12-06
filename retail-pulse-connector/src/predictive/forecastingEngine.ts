@@ -272,7 +272,7 @@ export class ForecastingEngine {
     trainDates: string[]
   ): ModelEvaluation {
     const horizon = test.length;
-    const { forecasts: modelForecasts } = this.fitAndForecast(train, horizon);
+    const { forecasts: modelForecasts, modelName } = this.fitAndForecast(train, horizon);
 
     // Seasonal-Naive baseline:
     // If train >= 7 days, baseline predicts y(t - 7). If < 7 days, baseline is last known observation.
@@ -286,20 +286,46 @@ export class ForecastingEngine {
       }
     }
 
+    const challengerForecasts: number[] = [];
+    const challengerName = train.length >= 7 ? '7-Day Moving Average' : 'Naive Drift';
+    if (train.length >= 7) {
+      const ma = train.slice(-7).reduce((a, b) => a + b, 0) / 7;
+      for (let h = 0; h < horizon; h++) challengerForecasts.push(Math.max(0, ma));
+    } else {
+      const drift = train.length > 1 ? (train[train.length - 1] - train[0]) / Math.max(1, train.length - 1) : 0;
+      for (let h = 0; h < horizon; h++) challengerForecasts.push(Math.max(0, (train[train.length - 1] || 0) + (h + 1) * drift));
+    }
+
     let modelErrorSum = 0;
+    let modelSqErrorSum = 0;
     let baselineErrorSum = 0;
+    let baselineSqErrorSum = 0;
+    let challengerErrorSum = 0;
+    let challengerSqErrorSum = 0;
     let actualSum = 0;
 
     const actualVsPred: ModelEvaluation['actual_vs_predicted_test'] = [];
+    const predArr: number[] = [];
+    const baseArr: number[] = [];
+    const challArr: number[] = [];
 
     for (let i = 0; i < horizon; i++) {
       const actual = test[i];
       const predicted = Math.max(0, Math.round(modelForecasts[i] * 10) / 10);
       const baseline = Math.max(0, Math.round(baselineForecasts[i] * 10) / 10);
+      const challenger = Math.max(0, Math.round(challengerForecasts[i] * 10) / 10);
       const error = Math.abs(actual - predicted);
 
+      predArr.push(predicted);
+      baseArr.push(baseline);
+      challArr.push(challenger);
+
       modelErrorSum += error;
+      modelSqErrorSum += Math.pow(actual - predicted, 2);
       baselineErrorSum += Math.abs(actual - baseline);
+      baselineSqErrorSum += Math.pow(actual - baseline, 2);
+      challengerErrorSum += Math.abs(actual - challenger);
+      challengerSqErrorSum += Math.pow(actual - challenger, 2);
       actualSum += actual;
 
       actualVsPred.push({
@@ -311,19 +337,61 @@ export class ForecastingEngine {
       });
     }
 
+    const computeMapeAndSmape = (preds: number[]): { mape: number | null; smape: number } => {
+      const nonZeroTerms: number[] = [];
+      const smapeTerms: number[] = [];
+      for (let i = 0; i < horizon; i++) {
+        const act = test[i];
+        const p = preds[i];
+        if (act > 0) nonZeroTerms.push((Math.abs(act - p) / act) * 100);
+        const denom = Math.abs(act) + Math.abs(p);
+        smapeTerms.push(denom > 0 ? (200 * Math.abs(act - p)) / denom : 0);
+      }
+      const mapeVal = nonZeroTerms.length > 0
+        ? Math.round((nonZeroTerms.reduce((a, b) => a + b, 0) / nonZeroTerms.length) * 100) / 100
+        : null;
+      const smapeVal = smapeTerms.length > 0
+        ? Math.round((smapeTerms.reduce((a, b) => a + b, 0) / smapeTerms.length) * 100) / 100
+        : 0;
+      return { mape: mapeVal, smape: smapeVal };
+    };
+
     const mae = Math.round((modelErrorSum / horizon) * 100) / 100;
+    const rmse = Math.round(Math.sqrt(modelSqErrorSum / horizon) * 100) / 100;
     const baselineMae = Math.round((baselineErrorSum / horizon) * 100) / 100;
+    const baselineRmse = Math.round(Math.sqrt(baselineSqErrorSum / horizon) * 100) / 100;
+    const challengerMae = Math.round((challengerErrorSum / horizon) * 100) / 100;
+    const challengerRmse = Math.round(Math.sqrt(challengerSqErrorSum / horizon) * 100) / 100;
 
     // WAPE = (sum |actual - predicted| / sum actual) * 100%
     const wape = actualSum > 0 ? Math.round((modelErrorSum / actualSum) * 1000) / 10 : 0;
+    const baselineWape = actualSum > 0 ? Math.round((baselineErrorSum / actualSum) * 1000) / 10 : 0;
+    const challengerWape = actualSum > 0 ? Math.round((challengerErrorSum / actualSum) * 1000) / 10 : 0;
+
+    const { mape, smape } = computeMapeAndSmape(predArr);
+    const { mape: baselineMape, smape: baselineSmape } = computeMapeAndSmape(baseArr);
+    const { mape: challengerMape, smape: challengerSmape } = computeMapeAndSmape(challArr);
+    const nonZeroDays = test.filter((v) => v > 0).length;
+    const mapeNote = nonZeroDays > 0
+      ? `MAPE computed over ${nonZeroDays}/${horizon} non-zero holdout days; sMAPE & WAPE cover all ${horizon} holdout days.`
+      : `All ${horizon} holdout days recorded zero demand; MAPE undefined (use sMAPE/MAE).`;
 
     const improvement =
       baselineMae > 0 ? Math.round(((baselineMae - mae) / baselineMae) * 1000) / 10 : 0;
+    const challengerImprovement =
+      baselineMae > 0 ? Math.round(((baselineMae - challengerMae) / baselineMae) * 1000) / 10 : 0;
 
     return {
       mae,
       wape,
+      mape,
+      smape,
+      mape_note: mapeNote,
+      rmse,
       baseline_mae: baselineMae,
+      baseline_mape: baselineMape,
+      baseline_smape: baselineSmape,
+      baseline_rmse: baselineRmse,
       improvement_percentage: improvement,
       train_period: {
         start_date: trainDates[0] || '',
@@ -335,7 +403,42 @@ export class ForecastingEngine {
         end_date: testDates[testDates.length - 1] || '',
         test_days: test.length
       },
-      actual_vs_predicted_test: actualVsPred
+      actual_vs_predicted_test: actualVsPred,
+      model_comparison: [
+        {
+          model_name: `${modelName} (Additive)`,
+          role: 'Champion (Deployed)',
+          mae,
+          rmse,
+          wape,
+          mape,
+          smape,
+          improvement_vs_baseline_pct: improvement,
+          status: 'ACTIVE'
+        },
+        {
+          model_name: challengerName,
+          role: 'Challenger',
+          mae: challengerMae,
+          rmse: challengerRmse,
+          wape: challengerWape,
+          mape: challengerMape,
+          smape: challengerSmape,
+          improvement_vs_baseline_pct: challengerImprovement,
+          status: 'CANDIDATE'
+        },
+        {
+          model_name: 'Seasonal-Naive (Lag-7)',
+          role: 'Baseline Benchmark',
+          mae: baselineMae,
+          rmse: baselineRmse,
+          wape: baselineWape,
+          mape: baselineMape,
+          smape: baselineSmape,
+          improvement_vs_baseline_pct: 0,
+          status: 'BENCHMARK'
+        }
+      ]
     };
   }
 

@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from pathlib import Path
 from typing import Optional, Dict, Any, List, Tuple
 import pandas as pd
@@ -8,24 +9,87 @@ from app.config import settings
 
 class DataLoader:
     """
-    Loads, cleans, and structures canonical events from the shared RetailPulse database.
+    Loads, cleans, and structures canonical events, products, and inventory
+    from the shared RetailPulse SQLite warehouse (or isolated .json test fixtures).
     Performs gap filling to distinguish true calendar zero-demand days from missing ranges.
     """
 
     def __init__(self, data_path: Optional[Path] = None):
-        self.data_path = data_path or settings.DATA_FILE_PATH
+        self.data_path = Path(data_path) if data_path else settings.DATA_FILE_PATH
+
+    def _is_sqlite(self) -> bool:
+        return self.data_path.suffix.lower() in (".db", ".sqlite", ".sqlite3")
 
     def load_raw_events(self) -> List[Dict[str, Any]]:
-        """Reads canonical events from retail_pulse.json."""
+        """Reads canonical events from shared SQLite database or .json test fixture."""
         if not self.data_path.exists():
             return []
         try:
+            if self._is_sqlite():
+                with sqlite3.connect(str(self.data_path), timeout=10.0) as conn:
+                    conn.row_factory = sqlite3.Row
+                    rows = conn.execute("SELECT * FROM canonical_events ORDER BY seq DESC").fetchall()
+                    return [dict(r) for r in rows]
             with open(self.data_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 return data.get("events", [])
         except Exception as e:
             print(f"[DataLoader] Error reading data file {self.data_path}: {e}")
             return []
+
+    def load_catalog_with_inventory(self, source: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Loads product catalog joined with inventory positions from SQLite."""
+        if not self.data_path.exists() or not self._is_sqlite():
+            return []
+        try:
+            with sqlite3.connect(str(self.data_path), timeout=10.0) as conn:
+                conn.row_factory = sqlite3.Row
+                query = """
+                    SELECT
+                        p.canonical_product_id,
+                        p.source,
+                        p.source_product_id AS product_id,
+                        p.product_name,
+                        p.category,
+                        p.unit_price,
+                        p.unit_cost,
+                        p.initial_stock,
+                        p.supplier_lead_time_days,
+                        p.min_order_quantity,
+                        p.target_service_level,
+                        i.available_stock,
+                        i.reserved_stock,
+                        i.incoming_replenishment,
+                        i.stock_data_source
+                    FROM products p
+                    LEFT JOIN inventory i
+                      ON p.source_product_id = i.product_id AND p.source = i.source
+                """
+                params: Tuple[Any, ...] = ()
+                if source and source not in ("ALL SOURCES", "All", "all"):
+                    query += " WHERE LOWER(p.source) = LOWER(?)"
+                    params = (source,)
+                rows = conn.execute(query, params).fetchall()
+                return [dict(r) for r in rows]
+        except Exception as e:
+            print(f"[DataLoader] Error reading catalog/inventory from {self.data_path}: {e}")
+            return []
+
+    def load_validation_summary(self) -> Dict[str, Any]:
+        """Reads validation_records and pipeline_counters from SQLite when available."""
+        if not self.data_path.exists() or not self._is_sqlite():
+            return {"counters": {}, "recent_errors": []}
+        try:
+            with sqlite3.connect(str(self.data_path), timeout=10.0) as conn:
+                conn.row_factory = sqlite3.Row
+                c_rows = conn.execute("SELECT * FROM pipeline_counters").fetchall()
+                counters = {r["source_key"]: dict(r) for r in c_rows}
+                err_rows = conn.execute(
+                    "SELECT timestamp, source, status, event_type, error_details FROM validation_records WHERE status = 'REJECTED' ORDER BY seq DESC LIMIT 20"
+                ).fetchall()
+                return {"counters": counters, "recent_errors": [dict(r) for r in err_rows]}
+        except Exception:
+            return {"counters": {}, "recent_errors": []}
 
     def get_daily_time_series(
         self,

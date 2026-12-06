@@ -59,6 +59,7 @@ describe('RetailPulse Cybersecurity Audit & Security Hardening Verification Suit
   });
 
   after(() => {
+    db.loadDatabaseFile(path.resolve(process.cwd(), 'data', 'retail_pulse.json'));
     if (fs.existsSync(TEST_DB_PATH)) fs.unlinkSync(TEST_DB_PATH);
     if (fs.existsSync(`${TEST_DB_PATH}.bak`)) fs.unlinkSync(`${TEST_DB_PATH}.bak`);
     resetRateLimitStore();

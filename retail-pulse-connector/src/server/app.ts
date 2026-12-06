@@ -41,7 +41,8 @@ app.use(
       return callback(new Error(`CORS policy rejection: Origin "${origin}" is not authorized.`), false);
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-correlation-id', 'x-test-rate-limit-bypass']
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-correlation-id', 'x-test-rate-limit-bypass'],
+    credentials: true
   })
 );
 

@@ -1,5 +1,5 @@
 import math
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any
 import numpy as np
 
@@ -189,7 +189,8 @@ class SimulationService:
         units_pct_change = round(((sim_total_units - base_total_units) / base_total_units * 100.0), 1) if base_total_units > 0 else 0.0
         stock_req_pct_change = round(((sim_total_units - base_total_units) / max(1.0, base_total_units) * 100.0), 1)
 
-        scenario_id = f"SCEN-{int(datetime.utcnow().timestamp())}-{np.random.randint(100, 999)}"
+        now_utc = datetime.now(timezone.utc)
+        scenario_id = f"SCEN-{int(now_utc.timestamp())}-{np.random.randint(100, 999)}"
 
         return SimulationResponse(
             scenario_id=scenario_id,
@@ -253,5 +254,5 @@ class SimulationService:
             },
             warnings=warnings,
             disclaimer="Hypothetical business simulation based on price elasticity and time-series projection. Does not guarantee real-world market outcomes.",
-            created_at=datetime.utcnow().isoformat() + "Z"
+            created_at=now_utc.isoformat().replace("+00:00", "Z")
         )

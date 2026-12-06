@@ -166,3 +166,81 @@ export interface SimulatorScenario {
     profit_margin_pct?: number | null;
   };
 }
+
+export interface ProductCatalogRecord {
+  canonical_product_id: string;
+  source: SourceId;
+  source_product_id: string;
+  product_name: string;
+  category: string;
+  unit_price: number;
+  unit_cost: number | null;
+  initial_stock: number;
+  supplier_lead_time_days: number | null;
+  min_order_quantity: number | null;
+  target_service_level: number | null;
+  updated_at: string;
+}
+
+export interface InventoryTableRecord {
+  product_id: string;
+  source: SourceId;
+  available_stock: number;
+  reserved_stock: number;
+  incoming_replenishment: number;
+  stock_data_source: string;
+  last_replenished_at: string | null;
+  updated_at: string;
+}
+
+export interface OrderRecord {
+  order_key: string;
+  order_id: string;
+  canonical_transaction_id: string | null;
+  source: SourceId;
+  session_id: string;
+  canonical_user_id: string | null;
+  order_status: 'CREATED' | 'CANCELLED';
+  payment_method: string | null;
+  product_id: string | null;
+  product_name: string | null;
+  category: string | null;
+  quantity: number;
+  total_amount: number;
+  order_timestamp: string;
+  created_at: string;
+}
+
+export interface DataTrustDimension {
+  name: 'Completeness' | 'Validity' | 'Consistency' | 'Timeliness' | 'Uniqueness';
+  weight: number;
+  score: number;
+  passed: number;
+  failed: number;
+  explanation: string;
+}
+
+export interface DataTrustScoreReport {
+  overall_score: number;
+  grade: 'Excellent' | 'Good' | 'Fair' | 'Degraded';
+  total_evaluated: number;
+  dimensions: DataTrustDimension[];
+  by_source: Record<SourceId, number>;
+  recent_issues: string[];
+  computed_at: string;
+}
+
+export type AuthRole = 'admin' | 'analyst' | 'viewer';
+
+export interface AuthUser {
+  username: string;
+  role: AuthRole;
+  display_name: string;
+}
+
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+  issued_at: string;
+  expires_at: string;
+}

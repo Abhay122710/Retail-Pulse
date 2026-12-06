@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict, Any, List, Tuple
 import numpy as np
 import pandas as pd
@@ -48,7 +48,8 @@ class ForecastingService:
 
         n = len(values)
         warnings: List[str] = []
-        now_iso = datetime.utcnow().isoformat() + "Z"
+        now_utc = datetime.now(timezone.utc)
+        now_iso = now_utc.isoformat().replace("+00:00", "Z")
 
         # Case 1: Insufficient historical observations (< 5 days)
         if n < 5:
@@ -58,7 +59,7 @@ class ForecastingService:
             naive_val = float(np.mean(values)) if n > 0 else 0.0
             naive_val = max(0.0, round(naive_val, 1))
 
-            last_date_str = dates[-1] if dates else datetime.utcnow().strftime("%Y-%m-%d")
+            last_date_str = dates[-1] if dates else now_utc.strftime("%Y-%m-%d")
             last_date = datetime.strptime(last_date_str, "%Y-%m-%d")
 
             forecast_points = []
@@ -74,7 +75,7 @@ class ForecastingService:
                 )
 
             return ForecastResponse(
-                forecast_id=f"FCST-PY-{src_label.replace(' ', '_')}-{product_id or 'AGG'}-{horizon}D-{int(datetime.utcnow().timestamp())}",
+                forecast_id=f"FCST-PY-{src_label.replace(' ', '_')}-{product_id or 'AGG'}-{horizon}D-{int(now_utc.timestamp())}",
                 source=src_label,
                 product_id=product_id,
                 product_name=product_name,
@@ -127,7 +128,7 @@ class ForecastingService:
             )
 
         return ForecastResponse(
-            forecast_id=f"FCST-PY-{src_label.replace(' ', '_')}-{product_id or 'AGG'}-{horizon}D-{int(datetime.utcnow().timestamp())}",
+            forecast_id=f"FCST-PY-{src_label.replace(' ', '_')}-{product_id or 'AGG'}-{horizon}D-{int(now_utc.timestamp())}",
             source=src_label,
             product_id=product_id,
             product_name=product_name,
@@ -321,6 +322,31 @@ class ForecastingService:
         baseline_wape = (float(sum(baseline_abs_errors)) / total_actual * 100.0) if total_actual > 0 else 0.0
         challenger_wape = (float(sum(challenger_abs_errors)) / total_actual * 100.0) if total_actual > 0 else 0.0
 
+        def _compute_mape_and_smape(preds: List[float]) -> Tuple[Optional[float], float]:
+            non_zero_pct = [abs(act - p) / act * 100.0 for act, p in zip(test, preds) if act > 0]
+            mape_val = round(float(np.mean(non_zero_pct)), 2) if non_zero_pct else None
+            smape_terms = [
+                (200.0 * abs(act - p) / (abs(act) + abs(p))) if (abs(act) + abs(p)) > 0 else 0.0
+                for act, p in zip(test, preds)
+            ]
+            smape_val = round(float(np.mean(smape_terms)), 2) if smape_terms else 0.0
+            return mape_val, smape_val
+
+        pred_rounded = [max(0.0, round(float(x), 1)) for x in model_fc[:horizon]]
+        base_rounded = [max(0.0, round(float(x), 1)) for x in baseline_fc[:horizon]]
+        chall_rounded = [max(0.0, round(float(x), 1)) for x in challenger_fc[:horizon]]
+
+        mape, smape = _compute_mape_and_smape(pred_rounded)
+        baseline_mape, baseline_smape = _compute_mape_and_smape(base_rounded)
+        challenger_mape, challenger_smape = _compute_mape_and_smape(chall_rounded)
+
+        non_zero_days = sum(1 for act in test if act > 0)
+        mape_note = (
+            f"MAPE computed over {non_zero_days}/{len(test)} non-zero holdout days; sMAPE & WAPE cover all {len(test)} holdout days."
+            if non_zero_days > 0
+            else f"All {len(test)} holdout days recorded zero demand; MAPE undefined (use sMAPE/MAE)."
+        )
+
         improvement = (
             ((baseline_mae - mae) / baseline_mae * 100.0) if baseline_mae > 0 else 0.0
         )
@@ -335,6 +361,8 @@ class ForecastingService:
                 "mae": round(mae, 2),
                 "rmse": round(rmse, 2),
                 "wape": round(wape, 1),
+                "mape": mape,
+                "smape": smape,
                 "improvement_vs_baseline_pct": round(improvement, 1),
                 "status": "ACTIVE"
             },
@@ -344,6 +372,8 @@ class ForecastingService:
                 "mae": round(challenger_mae, 2),
                 "rmse": round(challenger_rmse, 2),
                 "wape": round(challenger_wape, 1),
+                "mape": challenger_mape,
+                "smape": challenger_smape,
                 "improvement_vs_baseline_pct": round(challenger_improvement, 1),
                 "status": "CANDIDATE"
             },
@@ -353,6 +383,8 @@ class ForecastingService:
                 "mae": round(baseline_mae, 2),
                 "rmse": round(baseline_rmse, 2),
                 "wape": round(baseline_wape, 1),
+                "mape": baseline_mape,
+                "smape": baseline_smape,
                 "improvement_vs_baseline_pct": 0.0,
                 "status": "BENCHMARK"
             }
@@ -361,8 +393,13 @@ class ForecastingService:
         return ModelEvaluation(
             mae=round(mae, 2),
             wape=round(wape, 1),
+            mape=mape,
+            smape=smape,
+            mape_note=mape_note,
             rmse=round(rmse, 2),
             baseline_mae=round(baseline_mae, 2),
+            baseline_mape=baseline_mape,
+            baseline_smape=baseline_smape,
             baseline_rmse=round(baseline_rmse, 2),
             improvement_percentage=round(improvement, 1),
             train_period=TrainPeriod(

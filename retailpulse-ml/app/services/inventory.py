@@ -1,5 +1,5 @@
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 import numpy as np
 import pandas as pd
@@ -162,9 +162,10 @@ class InventoryService:
 
     def get_inventory_items(self, source: Optional[str] = None) -> List[InventoryItemInfo]:
         """
-        Retrieves catalog items with current stock netted from verified sales events.
+        Retrieves catalog items with current stock netted from verified sales events
+        or loaded directly from SQLite inventory rows.
         """
-        catalog = DEFAULT_CATALOG
+        catalog = list(DEFAULT_CATALOG)
         if source and source not in ("ALL SOURCES", "All", "all"):
             catalog = [c for c in catalog if c["source"].lower() == source.lower()]
 
@@ -175,19 +176,22 @@ class InventoryService:
             if e.get("event_type") == "ORDER_CANCELLED" and e.get("order_id")
         }
 
-        # Compute units sold per product
+        # Compute units sold per product cleanly (ignoring invalid negative/non-finite qty)
         sold_map: Dict[str, int] = {}
         for e in events:
             if e.get("event_type") == "ORDER_CREATED":
                 oid = e.get("order_id")
                 if not oid or oid not in cancelled_order_ids:
                     pid = e.get("product_id")
+                    raw_qty = e.get("quantity")
+                    qty = int(raw_qty) if isinstance(raw_qty, (int, float)) and raw_qty > 0 else 1
                     if pid:
-                        qty = int(e.get("quantity") or 1)
                         sold_map[pid] = sold_map.get(pid, 0) + qty
 
-        items = []
+        items: List[InventoryItemInfo] = []
+        seen_keys = set()
         for item in catalog:
+            seen_keys.add(f"{item['source']}:{item['product_id']}")
             sold = sold_map.get(item["product_id"], 0)
             stock = max(0, item["initial_stock"] - sold)
             items.append(
@@ -198,23 +202,82 @@ class InventoryService:
                     category=item["category"],
                     unit_price=item["unit_price"],
                     current_stock=stock,
+                    incoming_replenishment=0,
                     stock_data_source="DEMO_ESTIMATED",
                     supplier_lead_time_days=item["supplier_lead_time_days"],
                     min_order_quantity=item["min_order_quantity"],
                     target_service_level=item["target_service_level"]
                 )
             )
+
+        # Merge live SQLite storefront SKUs (products + inventory tables) beyond the 12 core benchmarks
+        db_catalog = self.data_loader.load_catalog_with_inventory(source)
+        for row in db_catalog:
+            key = f"{row['source']}:{row['product_id']}"
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            avail = row.get("available_stock")
+            lead = row.get("supplier_lead_time_days")
+            items.append(
+                InventoryItemInfo(
+                    product_id=row["product_id"],
+                    product_name=row["product_name"],
+                    source=row["source"],
+                    category=row["category"],
+                    unit_price=float(row.get("unit_price") or 0.0),
+                    current_stock=max(0, int(avail)) if avail is not None else None,
+                    incoming_replenishment=max(0, int(row.get("incoming_replenishment") or 0)),
+                    stock_data_source="STOCK_UNAVAILABLE" if avail is None else "DEMO_ESTIMATED",
+                    supplier_lead_time_days=int(lead) if lead and int(lead) > 0 else None,
+                    min_order_quantity=max(1, int(row.get("min_order_quantity") or 10)),
+                    target_service_level=float(row.get("target_service_level") or 0.95)
+                )
+            )
         return items
 
     def generate_recommendations(self, source: Optional[str] = None) -> InventoryResponse:
         """
-        Calculates reorder point, safety stock, suggested reorder quantity, and stockout risk.
+        Calculates reorder point, safety stock, suggested reorder quantity, days until stockout,
+        and stockout risk cleanly across missing-stock and zero-demand edge cases.
         """
         items = self.get_inventory_items(source)
         recommendations: List[InventoryRecommendation] = []
-        now_iso = datetime.utcnow().isoformat() + "Z"
+        now_utc = datetime.now(timezone.utc)
+        now_iso = now_utc.isoformat().replace("+00:00", "Z")
 
         for item in items:
+            # Handle missing stock or lead-time data transparently without inventing numbers
+            if item.current_stock is None or item.supplier_lead_time_days is None:
+                rec_id = f"REC-PY-{item.source[:2].upper()}-{item.product_id}-{int(now_utc.timestamp())}"
+                recommendations.append(
+                    InventoryRecommendation(
+                        recommendation_id=rec_id,
+                        product_id=item.product_id,
+                        product_name=item.product_name,
+                        source=item.source,
+                        category=item.category,
+                        current_stock=None,
+                        incoming_replenishment=item.incoming_replenishment,
+                        stock_data_source="STOCK_UNAVAILABLE",
+                        supplier_lead_time_days=item.supplier_lead_time_days,
+                        daily_forecast_rate=0.0,
+                        expected_demand_lead_time=0.0,
+                        safety_stock=0,
+                        reorder_point=0,
+                        suggested_reorder_qty=0,
+                        days_until_stockout=None,
+                        data_status="STOCK_UNAVAILABLE",
+                        stockout_risk_level="LOW",
+                        stockout_risk_percentage=0.0,
+                        urgency="ADEQUATE",
+                        explanation="Stock on hand or supplier lead time is unavailable for this SKU. Reorder metrics cannot be safely estimated.",
+                        assumptions=["Current stock or supplier lead time missing from inventory table."],
+                        created_at=now_iso
+                    )
+                )
+                continue
+
             # 1. 7-Day Demand Forecast
             fc_resp = self.forecasting_service.generate_demand_forecast(
                 source=item.source,
@@ -236,7 +299,7 @@ class InventoryService:
             lead_time = item.supplier_lead_time_days
             ltd = round(daily_forecast_rate * lead_time, 1)
 
-            # 4. Safety Stock (SS) = Z * sqrt(LTD) * sigma_d (Z = 1.65 for 95% service level)
+            # 4. Safety Stock (SS) = Z * sqrt(lead_time) * sigma_d
             z_factor = 1.65
             effective_sigma = max(0.5, std_dev_daily)
             safety_stock = int(math.ceil(z_factor * math.sqrt(lead_time) * effective_sigma))
@@ -244,16 +307,27 @@ class InventoryService:
             # 5. Reorder Point (ROP) = LTD + SS
             reorder_point = int(math.ceil(ltd + safety_stock))
 
-            # 6. Target Stock Policy and Suggested Reorder Quantity (ROQ)
+            # 6. Target Stock Policy considering incoming replenishment
+            effective_inventory = item.current_stock + item.incoming_replenishment
             cycle_review_demand = daily_forecast_rate * 7.0
             target_stock = int(math.ceil(ltd + safety_stock + cycle_review_demand))
 
             suggested_reorder_qty = 0
-            if item.current_stock <= reorder_point:
-                shortfall = target_stock - item.current_stock
+            if effective_inventory <= reorder_point:
+                shortfall = target_stock - effective_inventory
                 suggested_reorder_qty = max(item.min_order_quantity, shortfall)
 
-            # 7. Stockout Risk Assessment
+            # 7. Exact days until stockout (null when demand rate is 0)
+            if item.current_stock == 0:
+                days_until_stockout: Optional[float] = 0.0
+            elif daily_forecast_rate > 0:
+                days_until_stockout = round(item.current_stock / daily_forecast_rate, 1)
+            else:
+                days_until_stockout = None
+
+            data_status = "ZERO_DEMAND" if daily_forecast_rate <= 0 else "OK"
+
+            # 8. Stockout Risk Assessment
             if item.current_stock == 0:
                 risk_level = "CRITICAL"
                 risk_pct = 100.0
@@ -271,17 +345,20 @@ class InventoryService:
                 risk_pct = max(5.0, round((reorder_point / max(1.0, item.current_stock)) * 20.0, 1))
                 urgency = "ADEQUATE"
 
-            # 8. Explanation and Assumptions
+            # 9. Honest, transparent explanation
             if item.current_stock == 0:
                 explanation = (
                     f"Stockout detected! Current inventory is 0 units. Expected lead-time demand "
                     f"({lead_time} days) is {ltd} units. Immediate reorder of {suggested_reorder_qty} units required."
                 )
             elif item.current_stock <= reorder_point:
-                days_left = round(item.current_stock / daily_forecast_rate, 1) if daily_forecast_rate > 0 else 99
+                if days_until_stockout is not None:
+                    deplete_txt = f"remaining stock will deplete in ~{days_until_stockout} days"
+                else:
+                    deplete_txt = "no recent sales velocity observed to estimate depletion days"
                 explanation = (
                     f"Inventory position ({item.current_stock} units) is at or below the reorder point ({reorder_point} units). "
-                    f"At {daily_forecast_rate} units/day burn rate, remaining stock will deplete in ~{days_left} days "
+                    f"At {daily_forecast_rate} units/day burn rate, {deplete_txt} "
                     f"(supplier lead time: {lead_time} days). Recommend reordering {suggested_reorder_qty} units."
                 )
             else:
@@ -298,7 +375,7 @@ class InventoryService:
                 f"Review period cycle stock: 7 days ({round(cycle_review_demand, 1)} units). Minimum order quantity: {item.min_order_quantity} units."
             ]
 
-            rec_id = f"REC-PY-{item.source[:2].upper()}-{item.product_id}-{int(datetime.utcnow().timestamp())}"
+            rec_id = f"REC-PY-{item.source[:2].upper()}-{item.product_id}-{int(now_utc.timestamp())}"
             recommendations.append(
                 InventoryRecommendation(
                     recommendation_id=rec_id,
@@ -307,6 +384,7 @@ class InventoryService:
                     source=item.source,
                     category=item.category,
                     current_stock=item.current_stock,
+                    incoming_replenishment=item.incoming_replenishment,
                     stock_data_source="DEMO_ESTIMATED",
                     supplier_lead_time_days=lead_time,
                     daily_forecast_rate=daily_forecast_rate,
@@ -314,6 +392,8 @@ class InventoryService:
                     safety_stock=safety_stock,
                     reorder_point=reorder_point,
                     suggested_reorder_qty=suggested_reorder_qty,
+                    days_until_stockout=days_until_stockout,
+                    data_status=data_status,
                     stockout_risk_level=risk_level,
                     stockout_risk_percentage=risk_pct,
                     urgency=urgency,
@@ -331,7 +411,8 @@ class InventoryService:
             "total_skus": len(recommendations),
             "critical_stockouts": sum(1 for r in recommendations if r.stockout_risk_level == "CRITICAL"),
             "high_risk": sum(1 for r in recommendations if r.stockout_risk_level == "HIGH"),
-            "reorders_recommended": sum(1 for r in recommendations if r.suggested_reorder_qty > 0)
+            "reorders_recommended": sum(1 for r in recommendations if r.suggested_reorder_qty > 0),
+            "zero_demand_skus": sum(1 for r in recommendations if r.data_status == "ZERO_DEMAND"),
         }
 
         return InventoryResponse(

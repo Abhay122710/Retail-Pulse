@@ -27,8 +27,13 @@ class TestPeriod(BaseModel):
 class ModelEvaluation(BaseModel):
     mae: float
     wape: float
+    mape: Optional[float] = None
+    smape: Optional[float] = None
+    mape_note: Optional[str] = None
     rmse: Optional[float] = None
     baseline_mae: float
+    baseline_mape: Optional[float] = None
+    baseline_smape: Optional[float] = None
     baseline_rmse: Optional[float] = None
     improvement_percentage: float
     train_period: TrainPeriod

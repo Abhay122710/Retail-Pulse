@@ -46,7 +46,7 @@ def test_root_path_disclosure_protection():
     data_src = data.get("data_source", "")
     assert "\\" not in data_src, f"Absolute Windows path leaked: {data_src}"
     assert "/" not in data_src, f"Absolute path leaked: {data_src}"
-    assert data_src == "retail_pulse.json"
+    assert data_src in ("retail_pulse.db", "retail_pulse.json")
 
 def test_ai_chat_request_validation():
     # 1. Empty query should be rejected with 422

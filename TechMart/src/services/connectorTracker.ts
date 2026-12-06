@@ -1,4 +1,6 @@
-const CONNECTOR_URL = (import.meta as any).env?.VITE_CONNECTOR_URL || 'http://localhost:5000/api';
+const IS_LOCALHOST = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const CONNECTOR_URL = (import.meta as any).env?.VITE_CONNECTOR_URL || (IS_LOCALHOST ? 'http://localhost:5000/api' : '');
+const INGESTION_API_KEY = (import.meta as any).env?.VITE_INGESTION_API_KEY || '';
 
 const SESSION_KEY = 'techmart_session_id_v1';
 
@@ -12,7 +14,9 @@ export function getSessionId(): string {
 }
 
 export function sendEvent(eventType: string, payloadData: Record<string, any> = {}) {
+  const eventId = payloadData.event_id || `EVT-TM-${Date.now().toString(36)}-${Math.floor(1000 + Math.random() * 9000)}`;
   const fullPayload: Record<string, any> = {
+    event_id: eventId,
     source: 'TechMart',
     source_type: 'ecommerce',
     event_type: eventType,
@@ -27,31 +31,39 @@ export function sendEvent(eventType: string, payloadData: Record<string, any> = 
   try {
     const rawEvents = localStorage.getItem('retailpulse_canonical_events_v1');
     const events: any[] = rawEvents ? JSON.parse(rawEvents) : [];
-    const eventId = `EVT-TM-${Date.now().toString(36)}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const uid = fullPayload.user_id || fullPayload.user_code || null;
+    const pid = fullPayload.product_id || fullPayload.sku || null;
+    const oid = fullPayload.order_id || fullPayload.transaction_id || null;
+    const pname = fullPayload.product_name || fullPayload.item_title || null;
+    const cat = fullPayload.category || fullPayload.department || null;
+    const qty = fullPayload.quantity ?? fullPayload.units ?? null;
+    const totalVal = fullPayload.total_amount ?? fullPayload.net_value ?? fullPayload.gross_value ?? null;
+    const payMethod = fullPayload.payment_method || fullPayload.payment_channel || null;
+
     const canonicalRecord = {
       event_id: eventId,
       source: 'TechMart',
       source_type: 'ecommerce',
       event_type: eventType,
       session_id: fullPayload.session_id,
-      user_id: fullPayload.user_id || null,
-      canonical_user_id: fullPayload.user_id ? `USR-TM-${fullPayload.user_id}` : null,
-      product_id: fullPayload.product_id || null,
-      canonical_product_id: fullPayload.product_id ? `PROD-TM-${fullPayload.product_id}` : null,
-      product_name: fullPayload.product_name || null,
-      category: fullPayload.category || null,
-      order_id: fullPayload.order_id || null,
-      canonical_transaction_id: fullPayload.order_id ? `TXN-TM-${fullPayload.order_id}` : null,
+      user_id: uid,
+      canonical_user_id: uid ? `TM-USER-${uid}` : null,
+      product_id: pid,
+      canonical_product_id: pid ? `TM-SKU-${pid}` : null,
+      product_name: pname,
+      category: cat,
+      order_id: oid,
+      canonical_transaction_id: oid ? `TM-TXN-${oid}` : null,
       search_query: fullPayload.search_query || null,
       results_count: fullPayload.results_count ?? null,
       view_duration_seconds: fullPayload.view_duration_seconds ?? null,
-      quantity: fullPayload.quantity ?? null,
+      quantity: qty,
       unit_price: fullPayload.unit_price ?? null,
-      total_amount: fullPayload.total_amount ?? null,
+      total_amount: totalVal,
       cart_value: fullPayload.cart_value ?? null,
       item_count: fullPayload.item_count ?? null,
       rating: fullPayload.rating ?? null,
-      payment_method: fullPayload.payment_method || null,
+      payment_method: payMethod,
       timestamp: fullPayload.timestamp,
       payload: JSON.stringify(fullPayload),
       created_at: new Date().toISOString()
@@ -72,11 +84,17 @@ export function sendEvent(eventType: string, payloadData: Record<string, any> = 
     // Ignore storage quota
   }
 
+  if (!CONNECTOR_URL) return;
+
   // Non-blocking fetch with retry mechanism (up to 3 retries)
   const attemptSend = (retriesLeft: number) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (INGESTION_API_KEY) {
+      headers['x-api-key'] = INGESTION_API_KEY;
+    }
     fetch(`${CONNECTOR_URL}/events`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(fullPayload),
       keepalive: true
     })
@@ -95,7 +113,7 @@ export function sendEvent(eventType: string, payloadData: Record<string, any> = 
       });
   };
 
-  attemptSend(3);
+  attemptSend(2);
 }
 
 export const connectorTracker = {
@@ -175,12 +193,19 @@ export const connectorTracker = {
     });
   },
 
-  trackOrderCreated(transactionId: string, netValue: number, paymentChannel: string, userCode?: string) {
+  trackOrderCreated(
+    transactionId: string,
+    netValue: number,
+    paymentChannel: string,
+    userCode?: string,
+    extra?: { sku?: string; item_title?: string; department?: string; unit_price?: number; units?: number; items?: any[] }
+  ) {
     sendEvent('ORDER_CREATED', {
       transaction_id: transactionId,
       user_code: userCode || null,
       net_value: netValue,
-      payment_channel: paymentChannel
+      payment_channel: paymentChannel,
+      ...(extra || {})
     });
   },
 

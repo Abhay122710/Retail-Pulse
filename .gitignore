@@ -58,6 +58,8 @@ model_capabilities.yaml
 *.sqlite-journal
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
 
 # Operating System files
 .DS_Store

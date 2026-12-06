@@ -3,12 +3,12 @@ import { useDashboard } from '../../context/DashboardContext';
 import { Activity, Database, CheckCircle2 } from 'lucide-react';
 
 export const FooterTicker: React.FC = () => {
-  const { selectedSource, lastExtractionResult, isConnectorConnected } = useDashboard();
+  const { selectedSource, lastExtractionResult, isConnectorConnected, trustScoreReport } = useDashboard();
 
   return (
     <footer className="w-full text-xs text-neutral-500 dark:text-neutral-400">
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        
+
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-neutral-900 dark:text-white font-semibold font-heading">
             <Activity className="w-3.5 h-3.5 text-neutral-900 dark:text-white animate-pulse" />
@@ -37,7 +37,7 @@ export const FooterTicker: React.FC = () => {
 
           <div className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>{isConnectorConnected ? 'Operational' : 'Simulated'}</span>
+            <span>{isConnectorConnected ? 'Live API' : 'Browser Bus'} • Trust {trustScoreReport?.overall_score ?? 100}/100</span>
           </div>
         </div>
 

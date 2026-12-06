@@ -1,5 +1,6 @@
 import { db } from '../models/database.js';
 import { CanonicalEvent } from '../models/types.js';
+import { DataTrustService } from './dataTrustService.js';
 
 export class InsightService {
   public static getInsights(source?: string) {
@@ -336,7 +337,8 @@ export class InsightService {
         { name: 'General', revenue: netRevenue, count: events.length, percentage: 100, color: '#A068FF' }
       ],
       topProducts,
-      statusDistribution
+      statusDistribution,
+      data_trust_score: DataTrustService.computeTrustScore(source)
     };
   }
 }

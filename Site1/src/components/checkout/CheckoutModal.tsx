@@ -197,11 +197,31 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       );
 
       // Trigger Real Order Created Event to Retail Pulse Connector & Local Ingestion Bus
+      const primaryCartItem = cartItems.reduce((top, item) =>
+        item.product.final_price * item.quantity > top.product.final_price * top.quantity ? item : top,
+        cartItems[0]
+      );
+      const totalUnits = cartItems.reduce((sum, item) => sum + (item.quantity || 1), 0);
+
       connectorTracker.trackOrderCreated(
         order.order_id,
         order.total_amount,
         paymentMethod,
-        customerId
+        customerId,
+        primaryCartItem ? {
+          product_id: primaryCartItem.product.product_id,
+          product_name: primaryCartItem.product.product_name,
+          category: primaryCartItem.product.category,
+          unit_price: primaryCartItem.product.final_price,
+          quantity: totalUnits,
+          items: cartItems.map((i) => ({
+            product_id: i.product.product_id,
+            product_name: i.product.product_name,
+            category: i.product.category,
+            quantity: i.quantity,
+            unit_price: i.product.final_price
+          }))
+        } : undefined
       );
 
       setCreatedOrder(order);

@@ -4,7 +4,7 @@
   "description": "Central Connector Service for Retail Pulse Analytics Platform",
   "main": "dist/server/index.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node -e \"require('fs').copyFileSync('src/models/schema.postgres.sql', 'dist/models/schema.postgres.sql')\"",
     "start": "node dist/server/index.js",
     "dev": "tsx watch src/server/index.ts",
     "test": "tsx --test tests/*.test.ts"

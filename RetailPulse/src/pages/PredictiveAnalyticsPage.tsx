@@ -20,7 +20,7 @@ import {
 } from 'recharts';
 
 export const PredictiveAnalyticsPage: React.FC = () => {
-  const { selectedSource, selectSource, theme } = useDashboard();
+  const { selectedSource, selectSource, theme, backendInventory, backendAnomalies } = useDashboard();
   const [horizonDays, setHorizonDays] = useState<7 | 30>(7);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState(false);
 
@@ -28,6 +28,10 @@ export const PredictiveAnalyticsPage: React.FC = () => {
 
   const forecast = unifiedDataStore.getForecast(selectedSource, horizonDays);
   const points = forecast.points;
+  const criticalStockCount = backendInventory.filter(
+    (r: any) => r.stockout_risk_level === 'CRITICAL' || r.stockout_risk_level === 'HIGH'
+  ).length;
+  const activeAnomaliesCount = backendAnomalies.length;
 
   // Insufficient data guard
   if (!points || points.length === 0) {
@@ -140,7 +144,9 @@ export const PredictiveAnalyticsPage: React.FC = () => {
             </span>
           </div>
           <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-semibold">
-            Validation MAPE: {forecast.mape}%
+            {forecast.mape !== null
+              ? `Validation MAPE: ${forecast.mape}% • sMAPE: ${forecast.smape}%`
+              : `Holdout sMAPE: ${forecast.smape}% (MAE: ₹${forecast.mae.toLocaleString('en-IN')})`}
           </div>
         </div>
 
@@ -253,7 +259,10 @@ export const PredictiveAnalyticsPage: React.FC = () => {
           <span>Forecast Summary & Plain-Language Explanation</span>
         </div>
         <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-          Over the upcoming <strong>{horizonDays}-day horizon</strong>, total gross revenue across {selectedSource === 'ALL SOURCES' ? 'both stores' : selectedSource} is projected at <strong>₹{forecast.projectedTotalRevenue.toLocaleString('en-IN')}</strong>, pacing at approximately <strong>₹{forecast.projectedDailyAvg.toLocaleString('en-IN')} per day</strong> ({forecast.trendPercentage >= 0 ? `+${forecast.trendPercentage}%` : `${forecast.trendPercentage}%`} versus the preceding 30-day baseline). Projections account for recurrent weekend shopping surges and recent coupon adoption velocity.
+          Over the upcoming <strong>{horizonDays}-day horizon</strong>, total gross revenue across {selectedSource === 'ALL SOURCES' ? 'both stores' : selectedSource} is projected at <strong>₹{forecast.projectedTotalRevenue.toLocaleString('en-IN')}</strong>, pacing at approximately <strong>₹{forecast.projectedDailyAvg.toLocaleString('en-IN')} per day</strong> ({forecast.trendPercentage >= 0 ? `+${forecast.trendPercentage}%` : `${forecast.trendPercentage}%`} versus the preceding 30-day baseline). {forecast.mapeNote}
+          {(criticalStockCount > 0 || activeAnomaliesCount > 0) && (
+            <> Live backend alerts: <strong>{criticalStockCount}</strong> SKU(s) at elevated stockout risk and <strong>{activeAnomaliesCount}</strong> statistical anomaly alert(s) detected.</>
+          )}
         </p>
       </div>
 
@@ -298,7 +307,7 @@ export const PredictiveAnalyticsPage: React.FC = () => {
               <div className="p-3.5 rounded-2xl bg-neutral-50 dark:bg-white/5 border border-neutral-200/60 dark:border-white/10 space-y-1">
                 <span className="font-bold text-neutral-500 text-[10px] uppercase">Validation & Error Metric</span>
                 <p className="font-semibold text-neutral-900 dark:text-white">
-                  {forecast.modelDetails.validationMethod} (MAPE: {forecast.mape}%)
+                  {forecast.modelDetails.validationMethod} ({forecast.mape !== null ? `MAPE: ${forecast.mape}%` : `sMAPE: ${forecast.smape}%`}, MAE: ₹{forecast.mae.toLocaleString('en-IN')})
                 </p>
               </div>
             </div>
@@ -306,7 +315,7 @@ export const PredictiveAnalyticsPage: React.FC = () => {
             <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-white/5 border border-neutral-200/60 dark:border-white/10 space-y-2">
               <span className="font-bold text-neutral-900 dark:text-white text-xs">Baseline Model Comparison:</span>
               <p className="text-neutral-600 dark:text-neutral-300">
-                Against the <strong>{forecast.modelDetails.baselineModel}</strong> (baseline MAPE: {forecast.modelDetails.baselineMape}%), our regularized seasonal model achieves a <strong>56.7% error reduction</strong>, capturing day-of-week demand shifts.
+                Against the <strong>{forecast.modelDetails.baselineModel}</strong> (baseline {forecast.modelDetails.baselineMape !== null ? `MAPE: ${forecast.modelDetails.baselineMape}%` : `sMAPE: ${forecast.modelDetails.baselineSmape}%`}), the active model achieves a computed <strong>{forecast.modelDetails.errorReductionPct}% error change</strong> on held-out chronological observations (RMSE: ₹{forecast.rmse.toLocaleString('en-IN')}).
               </p>
             </div>
 

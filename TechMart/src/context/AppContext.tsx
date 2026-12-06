@@ -255,8 +255,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     storageService.saveInventory(currentInv);
     clearCart();
 
-    // Trigger Real Event to Connector
-    connectorTracker.trackOrderCreated(txnId, net_value, paymentChannel, activeUser.user_code);
+    // Trigger Real Event to Connector & Browser Event Bus
+    const primaryItem = cart.reduce((top, c) =>
+      c.product.unit_price * c.units > top.product.unit_price * top.units ? c : top,
+      cart[0]
+    );
+    const totalUnits = cart.reduce((sum, c) => sum + (c.units || 1), 0);
+
+    connectorTracker.trackOrderCreated(txnId, net_value, paymentChannel, activeUser.user_code, primaryItem ? {
+      sku: primaryItem.product.sku,
+      item_title: primaryItem.product.item_title,
+      department: primaryItem.product.department,
+      unit_price: primaryItem.product.unit_price,
+      units: totalUnits,
+      items: newTxnItems
+    } : undefined);
 
     refreshData();
 

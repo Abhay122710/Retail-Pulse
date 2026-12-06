@@ -1,4 +1,6 @@
-const CONNECTOR_URL = (import.meta as any).env?.VITE_CONNECTOR_URL || 'http://localhost:5000/api';
+const IS_LOCALHOST = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+const CONNECTOR_URL = (import.meta as any).env?.VITE_CONNECTOR_URL || (IS_LOCALHOST ? 'http://localhost:5000/api' : '');
+const INGESTION_API_KEY = (import.meta as any).env?.VITE_INGESTION_API_KEY || '';
 
 const SESSION_KEY = 'shoppulse_session_id_v1';
 
@@ -12,7 +14,9 @@ export function getSessionId(): string {
 }
 
 export function sendEvent(eventType: string, payloadData: Record<string, any> = {}) {
+  const eventId = payloadData.event_id || `EVT-SP-${Date.now().toString(36)}-${Math.floor(1000 + Math.random() * 9000)}`;
   const fullPayload: Record<string, any> = {
+    event_id: eventId,
     source: 'ShopPulse',
     source_type: 'ecommerce',
     event_type: eventType,
@@ -27,7 +31,6 @@ export function sendEvent(eventType: string, payloadData: Record<string, any> = 
   try {
     const rawEvents = localStorage.getItem('retailpulse_canonical_events_v1');
     const events: any[] = rawEvents ? JSON.parse(rawEvents) : [];
-    const eventId = `EVT-SP-${Date.now().toString(36)}-${Math.floor(1000 + Math.random() * 9000)}`;
     const canonicalRecord = {
       event_id: eventId,
       source: 'ShopPulse',
@@ -35,13 +38,13 @@ export function sendEvent(eventType: string, payloadData: Record<string, any> = 
       event_type: eventType,
       session_id: fullPayload.session_id,
       user_id: fullPayload.user_id || null,
-      canonical_user_id: fullPayload.user_id ? `USR-SP-${fullPayload.user_id}` : null,
+      canonical_user_id: fullPayload.user_id ? `SP-USER-${fullPayload.user_id}` : null,
       product_id: fullPayload.product_id || null,
-      canonical_product_id: fullPayload.product_id ? `PROD-SP-${fullPayload.product_id}` : null,
+      canonical_product_id: fullPayload.product_id ? `SP-PROD-${fullPayload.product_id}` : null,
       product_name: fullPayload.product_name || null,
       category: fullPayload.category || null,
       order_id: fullPayload.order_id || null,
-      canonical_transaction_id: fullPayload.order_id ? `TXN-SP-${fullPayload.order_id}` : null,
+      canonical_transaction_id: fullPayload.order_id ? `SP-ORD-${fullPayload.order_id}` : null,
       search_query: fullPayload.search_query || null,
       results_count: fullPayload.results_count ?? null,
       view_duration_seconds: fullPayload.view_duration_seconds ?? null,
@@ -72,11 +75,17 @@ export function sendEvent(eventType: string, payloadData: Record<string, any> = 
     // Ignore storage quota
   }
 
+  if (!CONNECTOR_URL) return;
+
   // Non-blocking fetch with retry mechanism (up to 3 retries)
   const attemptSend = (retriesLeft: number) => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (INGESTION_API_KEY) {
+      headers['x-api-key'] = INGESTION_API_KEY;
+    }
     fetch(`${CONNECTOR_URL}/events`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(fullPayload),
       keepalive: true
     })
@@ -95,7 +104,7 @@ export function sendEvent(eventType: string, payloadData: Record<string, any> = 
       });
   };
 
-  attemptSend(3);
+  attemptSend(2);
 }
 
 // Product dwell duration tracker
@@ -194,12 +203,19 @@ export const connectorTracker = {
     });
   },
 
-  trackOrderCreated(orderId: string, totalAmount: number, paymentMethod: string, userId?: string) {
+  trackOrderCreated(
+    orderId: string,
+    totalAmount: number,
+    paymentMethod: string,
+    userId?: string,
+    extra?: { product_id?: string; product_name?: string; category?: string; unit_price?: number; quantity?: number; items?: any[] }
+  ) {
     sendEvent('ORDER_CREATED', {
       order_id: orderId,
       user_id: userId || null,
       total_amount: totalAmount,
-      payment_method: paymentMethod
+      payment_method: paymentMethod,
+      ...(extra || {})
     });
   },
 

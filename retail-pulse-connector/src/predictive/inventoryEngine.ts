@@ -174,14 +174,16 @@ export class InventoryEngine {
     events.forEach((e) => {
       if (e.event_type === 'ORDER_CREATED' && (!e.order_id || !cancelledOrderIds.has(e.order_id))) {
         const pId = e.product_id;
-        if (pId) {
+        if (pId && (!e.quantity || e.quantity > 0)) {
           const qty = e.quantity || 1;
           soldMap.set(pId, (soldMap.get(pId) || 0) + qty);
         }
       }
     });
 
-    return items.map((item) => {
+    const seenKeys = new Set<string>();
+    const results: InventoryItemInfo[] = items.map((item) => {
+      seenKeys.add(`${item.source}:${item.product_id}`);
       const sold = soldMap.get(item.product_id) || 0;
       const currentStock = Math.max(0, item.initial_stock - sold);
 
@@ -192,12 +194,41 @@ export class InventoryEngine {
         category: item.category,
         unit_price: item.unit_price,
         current_stock: currentStock,
+        incoming_replenishment: 0,
         stock_data_source: 'DEMO_ESTIMATED',
         supplier_lead_time_days: item.supplier_lead_time_days,
         min_order_quantity: item.min_order_quantity,
         target_service_level: item.target_service_level
       };
     });
+
+    // Merge storefront catalog rows persisted in SQLite beyond core benchmark SKUs
+    const dbProducts = db.getProducts(isAll ? undefined : source);
+    const invRows = db.getInventory(isAll ? undefined : source);
+    const invByKey = new Map(invRows.map((inv) => [`${inv.source}:${inv.product_id}`, inv]));
+
+    for (const prod of dbProducts) {
+      const key = `${prod.source}:${prod.source_product_id}`;
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      const inv = invByKey.get(key);
+      const stockUnavailable = !inv || inv.available_stock === null || inv.available_stock === undefined;
+      results.push({
+        product_id: prod.source_product_id,
+        product_name: prod.product_name,
+        source: prod.source,
+        category: prod.category,
+        unit_price: prod.unit_price,
+        current_stock: stockUnavailable ? 0 : Math.max(0, inv.available_stock),
+        incoming_replenishment: inv?.incoming_replenishment ?? 0,
+        stock_data_source: stockUnavailable ? 'STOCK_UNAVAILABLE' : 'DEMO_ESTIMATED',
+        supplier_lead_time_days: prod.supplier_lead_time_days || 7,
+        min_order_quantity: prod.min_order_quantity || 10,
+        target_service_level: prod.target_service_level || 0.95
+      });
+    }
+
+    return results;
   }
 
   /**
@@ -247,16 +278,31 @@ export class InventoryEngine {
       // 5. Reorder Point (ROP) = LTD + SS
       const reorderPoint = Math.ceil(expectedDemandLTD + safetyStock);
 
-      // 6. Target Stock Policy and Suggested Reorder Quantity (ROQ)
-      // Target stock covers LTD + SS + 7 days cycle review period
+      // 6. Target Stock Policy considering incoming replenishment
+      const incomingReplenishment = item.incoming_replenishment || 0;
+      const effectiveStock = item.current_stock + incomingReplenishment;
       const cycleReviewDemand = dailyForecastRate * 7;
       const targetStockLevel = Math.ceil(expectedDemandLTD + safetyStock + cycleReviewDemand);
 
       let suggestedReorderQty = 0;
-      if (item.current_stock <= reorderPoint) {
-        const shortfall = targetStockLevel - item.current_stock;
+      if (effectiveStock <= reorderPoint) {
+        const shortfall = targetStockLevel - effectiveStock;
         suggestedReorderQty = Math.max(item.min_order_quantity, shortfall);
       }
+
+      const daysUntilStockout: number | null =
+        item.current_stock === 0
+          ? 0
+          : dailyForecastRate > 0
+            ? Math.round((item.current_stock / dailyForecastRate) * 10) / 10
+            : null;
+
+      const dataStatus: 'OK' | 'ZERO_DEMAND' | 'STOCK_UNAVAILABLE' =
+        item.stock_data_source === 'STOCK_UNAVAILABLE'
+          ? 'STOCK_UNAVAILABLE'
+          : dailyForecastRate <= 0
+            ? 'ZERO_DEMAND'
+            : 'OK';
 
       // 7. Stockout Risk Assessment
       let stockoutRiskLevel: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
@@ -295,11 +341,10 @@ export class InventoryEngine {
       if (item.current_stock === 0) {
         explanation = `Stockout detected! Current inventory is 0 units. Expected demand during supplier lead time (${leadTime} days) is ${expectedDemandLTD} units. Immediate reorder of ${suggestedReorderQty} units required.`;
       } else if (item.current_stock <= reorderPoint) {
-        const daysRemaining =
-          dailyForecastRate > 0
-            ? Math.round((item.current_stock / dailyForecastRate) * 10) / 10
-            : 99;
-        explanation = `Inventory position (${item.current_stock} units) has breached the reorder point (${reorderPoint} units). At current daily forecast (${dailyForecastRate} units/day), remaining stock will last ~${daysRemaining} days (supplier lead time: ${leadTime} days). Recommend reordering ${suggestedReorderQty} units.`;
+        const depletionPhrase = daysUntilStockout !== null
+          ? `remaining stock will last ~${daysUntilStockout} days`
+          : `no recent unit sales velocity recorded (stockout timeline unavailable)`;
+        explanation = `Inventory position (${item.current_stock} units) has breached the reorder point (${reorderPoint} units). At current daily forecast (${dailyForecastRate} units/day), ${depletionPhrase} (supplier lead time: ${leadTime} days). Recommend reordering ${suggestedReorderQty} units.`;
       } else {
         explanation = `Inventory position is healthy (${item.current_stock} units vs ROP ${reorderPoint} units). Adequate stock for current forecast. No reorder needed.`;
       }
@@ -319,13 +364,16 @@ export class InventoryEngine {
         source: item.source,
         category: item.category,
         current_stock: item.current_stock,
-        stock_data_source: 'DEMO_ESTIMATED',
+        incoming_replenishment: incomingReplenishment,
+        stock_data_source: item.stock_data_source,
         supplier_lead_time_days: leadTime,
         daily_forecast_rate: dailyForecastRate,
         expected_demand_lead_time: expectedDemandLTD,
         safety_stock: safetyStock,
         reorder_point: reorderPoint,
         suggested_reorder_qty: suggestedReorderQty,
+        days_until_stockout: daysUntilStockout,
+        data_status: dataStatus,
         stockout_risk_level: stockoutRiskLevel,
         stockout_risk_percentage: stockoutRiskPercentage,
         urgency,

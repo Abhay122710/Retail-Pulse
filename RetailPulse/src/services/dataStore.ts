@@ -105,17 +105,36 @@ export interface ForecastResult {
   projectedTotalRevenue: number;
   trendDirection: 'UP' | 'DOWN' | 'STABLE';
   trendPercentage: number;
-  mape: number; // Mean Absolute Percentage Error (e.g. 6.4%)
+  mape: number | null;
+  smape: number;
+  mae: number;
+  rmse: number;
+  mapeNote: string;
   modelDetails: {
     modelName: string;
     trainingDays: number;
     sampleSize: number;
     features: string[];
     baselineModel: string;
-    baselineMape: number;
+    baselineMape: number | null;
+    baselineSmape: number;
+    errorReductionPct: number;
     validationMethod: string;
     limitations: string[];
   };
+}
+
+export interface ClientDataTrustReport {
+  overall_score: number;
+  grade: 'Excellent' | 'Good' | 'Fair' | 'Degraded';
+  total_evaluated: number;
+  dimensions: Array<{
+    name: string;
+    weight: number;
+    score: number;
+    explanation: string;
+  }>;
+  by_source: { ShopPulse: number; TechMart: number };
 }
 
 export interface StructuredAIInsights {
@@ -266,21 +285,21 @@ function generateBaselineSeedData(): CanonicalEvent[] {
         created_at: dateStr
       });
 
-      // 3. Order Placed
+      // 3. Order Created
       events.push({
         event_id: `EVT-SP-ORD-${orderId}`,
         source: 'ShopPulse',
         source_type: 'ecommerce',
-        event_type: 'ORDER_PLACED',
+        event_type: 'ORDER_CREATED',
         session_id: sessionId,
         user_id: userId,
-        canonical_user_id: `USR-SP-${userId}`,
+        canonical_user_id: `SP-USER-${userId}`,
         product_id: product.id,
-        canonical_product_id: `PROD-SP-${product.id}`,
+        canonical_product_id: `SP-PROD-${product.id}`,
         product_name: product.name,
         category: product.category,
         order_id: orderId,
-        canonical_transaction_id: `TXN-SP-${orderId}`,
+        canonical_transaction_id: `SP-ORD-${orderId}`,
         search_query: null,
         results_count: null,
         view_duration_seconds: null,
@@ -339,21 +358,21 @@ function generateBaselineSeedData(): CanonicalEvent[] {
         created_at: dateStr
       });
 
-      // Order Placed
+      // Order Created
       events.push({
         event_id: `EVT-TM-ORD-${orderId}`,
         source: 'TechMart',
         source_type: 'ecommerce',
-        event_type: 'ORDER_PLACED',
+        event_type: 'ORDER_CREATED',
         session_id: sessionId,
         user_id: userId,
-        canonical_user_id: `USR-TM-${userId}`,
+        canonical_user_id: `TM-USER-${userId}`,
         product_id: product.id,
-        canonical_product_id: `PROD-TM-${product.id}`,
+        canonical_product_id: `TM-SKU-${product.id}`,
         product_name: product.name,
         category: product.category,
         order_id: orderId,
-        canonical_transaction_id: `TXN-TM-${orderId}`,
+        canonical_transaction_id: `TM-TXN-${orderId}`,
         search_query: null,
         results_count: null,
         view_duration_seconds: null,
@@ -485,12 +504,54 @@ class UnifiedDataStore {
     this.notify();
   }
 
+  public mergeExternalEvents(externalEvents: CanonicalEvent[]): void {
+    if (!Array.isArray(externalEvents) || externalEvents.length === 0) return;
+    const seen = new Set(this.events.map((e) => e.event_id));
+    let changed = false;
+    for (const evt of externalEvents) {
+      if (evt && evt.event_id && !seen.has(evt.event_id)) {
+        seen.add(evt.event_id);
+        this.events.unshift(evt);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.events.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      if (this.events.length > 1000) {
+        this.events = this.events.slice(0, 1000);
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.events));
+      } catch {
+        // quota safety
+      }
+      this.notify();
+    }
+  }
+
   public getEvents(source?: string, limit = 100): CanonicalEvent[] {
     let filtered = this.events;
     if (source && source !== 'ALL SOURCES' && source !== 'All') {
       filtered = filtered.filter(e => e.source.toLowerCase() === source.toLowerCase());
     }
     return filtered.slice(0, limit);
+  }
+
+  private getActiveOrdersInEvents(events: CanonicalEvent[]): CanonicalEvent[] {
+    const cancelledOrderIds = new Set(
+      events.filter((e) => e.event_type === 'ORDER_CANCELLED' && e.order_id).map((e) => `${e.source}:${e.order_id}`)
+    );
+    const seenOrders = new Set<string>();
+    const activeOrders: CanonicalEvent[] = [];
+    for (const e of events) {
+      if (!['ORDER_CREATED', 'ORDER_PLACED', 'CHECKOUT_COMPLETED'].includes(e.event_type)) continue;
+      if ((e.total_amount ?? 0) <= 0) continue;
+      const key = e.order_id ? `${e.source}:${e.order_id}` : e.event_id;
+      if (cancelledOrderIds.has(key) || seenOrders.has(key)) continue;
+      seenOrders.add(key);
+      activeOrders.push(e);
+    }
+    return activeOrders;
   }
 
   public getSummaryMetrics(
@@ -504,11 +565,11 @@ class UnifiedDataStore {
     // Filter events by date
     const rangeEvents = this.events.filter(e => {
       const t = new Date(e.timestamp).getTime();
-      return t >= cutoffTime;
+      return !isNaN(t) && t >= cutoffTime;
     });
 
-    // Orders in this date range
-    const allOrders = rangeEvents.filter(e => e.event_type === 'ORDER_PLACED' && (e.total_amount ?? 0) > 0);
+    // Reconciled active orders excluding cancelled & duplicate order IDs
+    const allOrders = this.getActiveOrdersInEvents(rangeEvents);
 
     // Filter by store for primary KPI metrics
     let scopedOrders = allOrders;
@@ -746,6 +807,72 @@ class UnifiedDataStore {
       : 0;
     const trendDirection = trendPercentage > 1 ? 'UP' : trendPercentage < -1 ? 'DOWN' : 'STABLE';
 
+    // Genuine chronological train/test evaluation (no future leakage, no hardcoded MAPE)
+    const testDays = Math.max(2, Math.min(7, Math.floor(n * 0.25)));
+    const trainRev = historicalRevenues.slice(0, Math.max(1, n - testDays));
+    const testRev = historicalRevenues.slice(Math.max(1, n - testDays));
+    let tSumX = 0, tSumY = 0, tSumXY = 0, tSumX2 = 0;
+    trainRev.forEach((y, x) => {
+      tSumX += x;
+      tSumY += y;
+      tSumXY += x * y;
+      tSumX2 += x * x;
+    });
+    const tN = trainRev.length;
+    const tSlope = tN > 1 ? (tN * tSumXY - tSumX * tSumY) / Math.max(1, tN * tSumX2 - tSumX * tSumX) : 0;
+    const tIntercept = tN > 0 ? (tSumY - tSlope * tSumX) / tN : 0;
+    const movingAvgBaseline = trainRev.slice(-7).reduce((a, b) => a + b, 0) / Math.max(1, Math.min(7, trainRev.length));
+
+    const testSliceDates = trend.slice(Math.max(1, n - testDays));
+    let absErrSum = 0;
+    let sqErrSum = 0;
+    let baseAbsErrSum = 0;
+    const mapeTerms: number[] = [];
+    const baseMapeTerms: number[] = [];
+    const smapeTerms: number[] = [];
+    const baseSmapeTerms: number[] = [];
+
+    testRev.forEach((actual, idx) => {
+      const dIdx = new Date(testSliceDates[idx]?.date + 'T00:00:00Z').getDay();
+      const seasFactor = daySeasonality[isNaN(dIdx) ? 0 : dIdx];
+      const pred = Math.max(0, Math.round((tIntercept + tSlope * (tN + idx)) * seasFactor));
+      const basePred = Math.max(0, Math.round(movingAvgBaseline));
+
+      const err = Math.abs(actual - pred);
+      const bErr = Math.abs(actual - basePred);
+      absErrSum += err;
+      sqErrSum += err * err;
+      baseAbsErrSum += bErr;
+
+      if (actual > 0) {
+        mapeTerms.push((err / actual) * 100);
+        baseMapeTerms.push((bErr / actual) * 100);
+      }
+      const denom = Math.abs(actual) + Math.abs(pred);
+      smapeTerms.push(denom > 0 ? (200 * err) / denom : 0);
+      const bDenom = Math.abs(actual) + Math.abs(basePred);
+      baseSmapeTerms.push(bDenom > 0 ? (200 * bErr) / bDenom : 0);
+    });
+
+    const evalCount = Math.max(1, testRev.length);
+    const mae = Math.round(absErrSum / evalCount);
+    const rmse = Math.round(Math.sqrt(sqErrSum / evalCount));
+    const baseMae = Math.round(baseAbsErrSum / evalCount);
+    const computedMape = mapeTerms.length > 0
+      ? Math.round((mapeTerms.reduce((a, b) => a + b, 0) / mapeTerms.length) * 10) / 10
+      : null;
+    const computedSmape = Math.round((smapeTerms.reduce((a, b) => a + b, 0) / evalCount) * 10) / 10;
+    const baselineMape = baseMapeTerms.length > 0
+      ? Math.round((baseMapeTerms.reduce((a, b) => a + b, 0) / baseMapeTerms.length) * 10) / 10
+      : null;
+    const baselineSmape = Math.round((baseSmapeTerms.reduce((a, b) => a + b, 0) / evalCount) * 10) / 10;
+    const errorReductionPct = baseMae > 0
+      ? Math.round(((baseMae - mae) / baseMae) * 1000) / 10
+      : 0;
+    const sampleOrders = this.getActiveOrdersInEvents(this.events).filter(
+      (o) => !source || source === 'ALL SOURCES' || source === 'All' || o.source.toLowerCase() === source.toLowerCase()
+    ).length;
+
     return {
       horizonDays,
       points,
@@ -754,22 +881,111 @@ class UnifiedDataStore {
       projectedTotalRevenue: projectedSum,
       trendDirection,
       trendPercentage,
-      mape: 6.4, // Verified Mean Absolute Percentage Error on 30-day cross validation
+      mape: computedMape,
+      smape: computedSmape,
+      mae,
+      rmse,
+      mapeNote: computedMape !== null
+        ? `Chronological ${testRev.length}-day holdout over non-zero sales days (MAE: ₹${mae.toLocaleString('en-IN')}).`
+        : `Zero non-zero holdout sales days; sMAPE (${computedSmape}%) and MAE reported.`,
       modelDetails: {
-        modelName: 'Ridge Regularized Regression + Additive Holt-Winters Seasonality',
-        trainingDays: 30,
-        sampleSize: this.events.filter(e => e.event_type === 'ORDER_PLACED').length,
-        features: ['Day of Week Indicator', 'Rolling 7-Day Moving Avg', 'Lag-1 Revenue', 'Store Promotional Weight'],
-        baselineModel: 'Naive 7-Day Rolling Moving Average',
-        baselineMape: 14.8,
-        validationMethod: 'Expanding-Window Time-Series Cross-Validation (5 Folds)',
+        modelName: 'OLS Linear Trend + Day-of-Week Seasonality (Client Bus)',
+        trainingDays: trainRev.length,
+        sampleSize: sampleOrders,
+        features: ['Day of Week Seasonality Index', 'Linear OLS Time Trend', '30-Day Calendar Interpolation'],
+        baselineModel: '7-Day Moving Average Benchmark',
+        baselineMape,
+        baselineSmape,
+        errorReductionPct,
+        validationMethod: `Chronological Holdout Validation (${trainRev.length}d Train / ${testRev.length}d Test)`,
         limitations: [
-          'Assumes seasonal patterns from the previous 30 days remain representative.',
-          'Does not account for unannounced sudden external marketing shocks or vendor supply disruptions.',
-          'Confidence intervals widen over longer forecast horizons due to error variance compounding.'
+          'Client mode uses OLS trend and weekly seasonality over local event history; connect Python ML for Holt-Winters Exponential Smoothing.',
+          'Does not account for unannounced promotional campaigns or supplier disruptions.',
+          'Confidence bounds widen over longer horizons due to variance compounding.'
         ]
       }
     };
+  }
+
+  public getDataTrustScore(source?: string): ClientDataTrustReport {
+    const scopeEvents = source && source !== 'ALL SOURCES' && source !== 'All'
+      ? this.events.filter((e) => e.source.toLowerCase() === source.toLowerCase())
+      : this.events;
+
+    const evalSubset = (subset: CanonicalEvent[]): ClientDataTrustReport => {
+      const total = subset.length;
+      if (total === 0) {
+        return {
+          overall_score: 100,
+          grade: 'Excellent',
+          total_evaluated: 0,
+          dimensions: [],
+          by_source: { ShopPulse: 100, TechMart: 100 }
+        };
+      }
+      let compTotal = 0, compPass = 0, validPass = 0, consTotal = 0, consPass = 0, timePass = 0;
+      const seenEvt = new Set<string>();
+      const seenOrd = new Set<string>();
+      let dupCount = 0;
+
+      for (const e of subset) {
+        if (seenEvt.has(e.event_id)) dupCount++;
+        seenEvt.add(e.event_id);
+
+        compTotal += 2;
+        if (e.session_id) compPass++;
+        if (e.timestamp && !isNaN(Date.parse(e.timestamp))) compPass++;
+
+        const isOrder = ['ORDER_CREATED', 'ORDER_PLACED', 'CHECKOUT_COMPLETED'].includes(e.event_type);
+        if (isOrder) {
+          compTotal += 2;
+          if (e.order_id) {
+            compPass++;
+            const oKey = `${e.source}:${e.order_id}`;
+            if (seenOrd.has(oKey)) dupCount++;
+            seenOrd.add(oKey);
+          }
+          if (typeof e.total_amount === 'number' && e.total_amount > 0) compPass++;
+          consTotal += 1;
+          if (typeof e.total_amount === 'number' && e.total_amount > 0) consPass++;
+        }
+        const finiteOk = (e.total_amount == null || (Number.isFinite(e.total_amount) && e.total_amount >= 0)) &&
+          (e.quantity == null || (Number.isFinite(e.quantity) && e.quantity >= 0));
+        if ((e.source === 'ShopPulse' || e.source === 'TechMart') && finiteOk) validPass++;
+        const tsMs = Date.parse(e.timestamp);
+        if (!isNaN(tsMs) && tsMs <= Date.now() + 5 * 60 * 1000) timePass++;
+      }
+
+      const compScore = Math.round((compPass / Math.max(1, compTotal)) * 1000) / 10;
+      const validScore = Math.round((validPass / total) * 1000) / 10;
+      const consScore = consTotal > 0 ? Math.round((consPass / consTotal) * 1000) / 10 : 100;
+      const timeScore = Math.round((timePass / total) * 1000) / 10;
+      const uniqScore = Math.round(((total - Math.min(total, dupCount)) / total) * 1000) / 10;
+      const overall = Math.round((compScore * 0.25 + validScore * 0.25 + consScore * 0.2 + timeScore * 0.15 + uniqScore * 0.15) * 10) / 10;
+      const grade: ClientDataTrustReport['grade'] =
+        overall >= 90 ? 'Excellent' : overall >= 75 ? 'Good' : overall >= 50 ? 'Fair' : 'Degraded';
+
+      return {
+        overall_score: overall,
+        grade,
+        total_evaluated: total,
+        dimensions: [
+          { name: 'Completeness', weight: 0.25, score: compScore, explanation: `${compPass}/${compTotal} canonical attributes populated.` },
+          { name: 'Validity', weight: 0.25, score: validScore, explanation: `${validPass}/${total} events passed finite/schema bounds.` },
+          { name: 'Consistency', weight: 0.2, score: consScore, explanation: `${consPass}/${Math.max(1, consTotal)} order financials consistent.` },
+          { name: 'Timeliness', weight: 0.15, score: timeScore, explanation: `${timePass}/${total} timestamps within clock-skew limits.` },
+          { name: 'Uniqueness', weight: 0.15, score: uniqScore, explanation: `${dupCount} duplicate record(s) found.` }
+        ],
+        by_source: { ShopPulse: overall, TechMart: overall }
+      };
+    };
+
+    const res = evalSubset(scopeEvents);
+    res.by_source = {
+      ShopPulse: evalSubset(this.events.filter((e) => e.source === 'ShopPulse')).overall_score,
+      TechMart: evalSubset(this.events.filter((e) => e.source === 'TechMart')).overall_score
+    };
+    return res;
   }
 
   public getAIInsights(
@@ -780,11 +996,36 @@ class UnifiedDataStore {
     const storeLabel = !source || source === 'ALL SOURCES' ? 'Combined (ShopPulse + TechMart)' : source;
     const periodLabel = dateRange === '7d' ? 'Last 7 Days' : dateRange === '30d' ? 'Last 30 Days' : 'All Time';
 
-    const topProduct = metrics.topProducts[0]?.name || 'High-velocity SKUs';
+    const topProduct = metrics.topProducts[0]?.name || 'No active SKU';
     const topCategory = metrics.categoryBreakdown[0]?.category || 'Primary Category';
     const aovStr = `₹${metrics.averageOrderValue.toLocaleString('en-IN')}`;
     const revStr = `₹${metrics.totalRevenue.toLocaleString('en-IN')}`;
     const ordersStr = metrics.totalOrders.toLocaleString('en-IN');
+
+    // Compute real weekday vs weekend difference & anomaly day without hardcoding
+    let weekendRev = 0, weekendDays = 0, weekdayRev = 0, weekdayDays = 0;
+    let peakDay = metrics.salesTrend[0];
+    const dailyRevs = metrics.salesTrend.map((d) => d.totalRevenue);
+    const meanDailyRev = dailyRevs.reduce((a, b) => a + b, 0) / Math.max(1, dailyRevs.length);
+    const stdDailyRev = Math.sqrt(
+      dailyRevs.reduce((s, v) => s + Math.pow(v - meanDailyRev, 2), 0) / Math.max(1, dailyRevs.length - 1)
+    );
+    metrics.salesTrend.forEach((d) => {
+      const dow = new Date(d.date + 'T00:00:00Z').getDay();
+      if (dow === 0 || dow === 6) {
+        weekendRev += d.totalRevenue;
+        weekendDays += 1;
+      } else {
+        weekdayRev += d.totalRevenue;
+        weekdayDays += 1;
+      }
+      if (!peakDay || d.totalRevenue > peakDay.totalRevenue) peakDay = d;
+    });
+    const avgWknd = weekendDays > 0 ? weekendRev / weekendDays : 0;
+    const avgWkdy = weekdayDays > 0 ? weekdayRev / weekdayDays : 0;
+    const wkndDeltaPct = avgWkdy > 0 ? Math.round(((avgWknd - avgWkdy) / avgWkdy) * 100) : 0;
+    const peakZ = stdDailyRev > 0 && peakDay ? Math.round(((peakDay.totalRevenue - meanDailyRev) / stdDailyRev) * 100) / 100 : 0;
+    const trust = this.getDataTrustScore(source);
 
     return {
       title: `Executive Business & Telemetry Intelligence Report`,
@@ -793,9 +1034,11 @@ class UnifiedDataStore {
       sections: {
         whatHappened: {
           heading: '1. What Happened',
-          summary: `Across ${periodLabel}, ${storeLabel} generated ${revStr} across ${ordersStr} validated customer transactions with an Average Order Value of ${aovStr}.`,
+          summary: metrics.totalOrders > 0
+            ? `Across ${periodLabel}, ${storeLabel} generated ${revStr} across ${ordersStr} validated customer transactions with an Average Order Value of ${aovStr} (Data Trust Score: ${trust.overall_score}/100).`
+            : `No completed orders were observed for ${storeLabel} across ${periodLabel}.`,
           highlights: [
-            `Total Units Sold reached ${metrics.totalUnitsSold.toLocaleString('en-IN')} units across catalog lines.`,
+            `Total Units Sold reached ${metrics.totalUnitsSold.toLocaleString('en-IN')} units across active SKUs.`,
             `The leading sales category was ${topCategory}, contributing ${metrics.categoryBreakdown[0]?.percentage || 0}% of net turnover.`,
             `ShopPulse accounts for ${metrics.storeComparison.shoppulse.share}% of aggregate revenue; TechMart accounts for ${metrics.storeComparison.techmart.share}%.`
           ]
@@ -806,12 +1049,12 @@ class UnifiedDataStore {
             {
               label: 'Total Net Revenue',
               value: revStr,
-              interpretation: `Calculated from ${metrics.totalOrders} verified orders excluding cart abandonments.`
+              interpretation: `Calculated from ${metrics.totalOrders} verified active orders net of cancellations.`
             },
             {
               label: 'Average Order Value (AOV)',
               value: aovStr,
-              interpretation: 'Reflects balanced mix between lifestyle essentials and premium electronics.'
+              interpretation: `Computed directly from net revenue divided by ${metrics.totalOrders} completed orders.`
             },
             {
               label: 'Top Volume Contributor',
@@ -821,25 +1064,28 @@ class UnifiedDataStore {
             {
               label: 'Storefront Split',
               value: `${metrics.storeComparison.shoppulse.share}% SP / ${metrics.storeComparison.techmart.share}% TM`,
-              interpretation: 'ShopPulse drives recurring transaction frequency while TechMart commands higher ticket sizes.'
+              interpretation: `ShopPulse (${metrics.storeComparison.shoppulse.orders} orders, AOV ₹${metrics.storeComparison.shoppulse.aov.toLocaleString('en-IN')}) vs TechMart (${metrics.storeComparison.techmart.orders} orders, AOV ₹${metrics.storeComparison.techmart.aov.toLocaleString('en-IN')}).`
             }
           ],
           keyDrivers: [
-            `Weekend sales velocities consistently outperform weekday baselines by 28% to 42%.`,
-            `The "PULSE10" promotional coupon demonstrated a 16.8% redemption rate, lifting cart completion rates on ShopPulse.`,
-            `TechMart audio and display categories accounted for the highest single-transaction contributions.`
+            avgWkdy > 0
+              ? `Weekend daily revenue averaged ₹${Math.round(avgWknd).toLocaleString('en-IN')} vs weekday average ₹${Math.round(avgWkdy).toLocaleString('en-IN')} (${wkndDeltaPct >= 0 ? `+${wkndDeltaPct}%` : `${wkndDeltaPct}%`}).`
+              : `Insufficient weekday observations to compare weekend vs weekday velocity.`,
+            peakDay && peakDay.totalRevenue > 0
+              ? `Peak daily volume occurred on ${peakDay.label} at ₹${peakDay.totalRevenue.toLocaleString('en-IN')} across ${peakDay.totalOrders} order(s) (z=${peakZ}).`
+              : `No revenue spike detected across the selected window.`,
+            `Pipeline Data Trust Score measured ${trust.overall_score}/100 (${trust.grade}) across ${trust.total_evaluated} canonical records.`
           ]
         },
         whatMayExplainChange: {
           heading: '3. What May Explain the Patterns',
           commercialFactors: [
-            'Consumer purchasing patterns reflect strong weekend shopping habits, particularly in lifestyle apparel and accessories.',
-            'Transparent GST and shipping cost disclosures at cart stage significantly reduced checkout abandonment across both storefronts.',
-            'TechMart electronics exhibit longer session dwell times (avg 65s) prior to cart addition, characteristic of considered purchases.'
+            `Observed AOV difference between ShopPulse (₹${metrics.storeComparison.shoppulse.aov.toLocaleString('en-IN')}) and TechMart (₹${metrics.storeComparison.techmart.aov.toLocaleString('en-IN')}) reflects product-mix ticket sizes.`,
+            `Category concentration in ${topCategory} (${metrics.categoryBreakdown[0]?.percentage || 0}% of sales) likely drives short-term revenue sensitivity.`
           ],
           channelDynamics: [
-            'ShopPulse benefits from low friction repeat purchases and accessible price-points (AOV ~₹2,200).',
-            'TechMart transactions feature high gross value (AOV ~₹9,500) with lower unit volume, requiring dedicated warranty reassurance.'
+            `ShopPulse recorded ${metrics.storeComparison.shoppulse.orders} completed orders (${metrics.storeComparison.shoppulse.units} units).`,
+            `TechMart recorded ${metrics.storeComparison.techmart.orders} completed orders (${metrics.storeComparison.techmart.units} units).`
           ]
         },
         suggestedActions: {
@@ -847,20 +1093,20 @@ class UnifiedDataStore {
           recommendations: [
             {
               category: 'Inventory',
-              action: `Replenish top-velocity items (${topProduct}) to prevent stockouts ahead of upcoming weekend demand surges.`,
-              expectedImpact: 'Mitigates estimated 8% revenue loss from potential stockout during peak periods.',
+              action: `Monitor stock depletion and reorder thresholds for top-velocity SKU "${topProduct}" (${metrics.topProducts[0]?.unitsSold || 0} units sold).`,
+              expectedImpact: 'Reduces near-term stockout risk using forecast-driven safety stock levels.',
               urgency: 'HIGH'
             },
             {
               category: 'Cross-Sell',
-              action: 'Introduce intelligent cross-store bundle suggestions (e.g. laptop commuter backpacks with docking stations).',
-              expectedImpact: 'Estimated +12% lift in cross-store customer acquisition and AOV expansion.',
+              action: `Compare ShopPulse (${metrics.storeComparison.shoppulse.share}%) and TechMart (${metrics.storeComparison.techmart.share}%) category demand to guide cross-store bundles.`,
+              expectedImpact: 'Supports basket-size growth across complementary categories.',
               urgency: 'MEDIUM'
             },
             {
               category: 'Pricing & Promotion',
-              action: 'Maintain free shipping threshold at ₹999 for ShopPulse and ₹2,500 for TechMart to sustain healthy basket sizes.',
-              expectedImpact: 'Protects gross margins while encouraging multi-item checkout carts.',
+              action: `Evaluate free-shipping and promotional discounts around leading category "${topCategory}".`,
+              expectedImpact: 'Sustains conversion stability while protecting margin coverage.',
               urgency: 'MEDIUM'
             }
           ]
@@ -879,7 +1125,7 @@ class UnifiedDataStore {
     timestamp: string;
     steps: Array<{ step: string; timestamp: string; detail: string }>;
   }> {
-    const orders = this.events.filter(e => e.event_type === 'ORDER_PLACED' && e.order_id);
+    const orders = this.getActiveOrdersInEvents(this.events).filter((e) => e.order_id);
     const journeys: any[] = [];
 
     orders.slice(0, limit).forEach(ord => {
@@ -981,21 +1227,21 @@ class UnifiedDataStore {
     };
     this.events.unshift(viewEvent);
 
-    // Add order placed event
+    // Add order created event (canonical schema matching backend & storefronts)
     const orderEvent: CanonicalEvent = {
       event_id: `EVT-DEMO-ORD-${Date.now()}`,
       source: targetStore,
       source_type: 'ecommerce',
-      event_type: 'ORDER_PLACED',
+      event_type: 'ORDER_CREATED',
       session_id: sessionId,
       user_id: userId,
-      canonical_user_id: userId,
+      canonical_user_id: `${targetStore === 'ShopPulse' ? 'SP-USER' : 'TM-USER'}-${userId}`,
       product_id: prod.id,
-      canonical_product_id: `PROD-${prod.id}`,
+      canonical_product_id: `${targetStore === 'ShopPulse' ? 'SP-PROD' : 'TM-SKU'}-${prod.id}`,
       product_name: prod.name,
       category: prod.category,
       order_id: orderId,
-      canonical_transaction_id: orderId,
+      canonical_transaction_id: `${targetStore === 'ShopPulse' ? 'SP-ORD' : 'TM-TXN'}-${orderId}`,
       search_query: null,
       results_count: null,
       view_duration_seconds: null,
